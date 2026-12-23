@@ -4,7 +4,7 @@ DocClassify checks that an uploaded document is the type a business asked for, w
 
 A business describes its document types in plain language, such as what counts as a salary slip or a bank statement. Its portal then sends us the expected type and the file, and gets back a verdict with a reason it can show the user.
 
-> **Status: planning.** There is no working code yet. The API below is a proposal and may change.
+> **Status: early development.** The model test tool works. The API below is a proposal and may change.
 
 ## How it will work
 
@@ -42,6 +42,21 @@ Unreadable, password-protected and unsupported files return an error instead of 
 - Warn the user by default instead of blocking the upload.
 - Delete files after checking by default, and never log their contents.
 - Keep the AI model replaceable.
+
+## Test the models
+
+You need [uv](https://docs.astral.sh/uv/) and an [OpenRouter](https://openrouter.ai/keys) key in a file named `.env`:
+
+```
+OPENROUTER_API_KEY=your-key
+```
+
+```
+uv sync
+uv run python -m docclassify.evaluate samples
+```
+
+`samples/` holds made-up documents, created by `make_samples.py`. The rules are in `doctypes.toml`. Keep real documents in `documents/`, which git ignores.
 
 ## Plan
 

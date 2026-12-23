@@ -1,0 +1,15 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Real documents, results and caches must never be committed. samples/ is made up, so it is kept.
+documents/
+results/
+.cache/
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+*.egg-info/

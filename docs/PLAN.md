@@ -31,15 +31,17 @@ These are working recommendations from the research. Change them here if we deci
 
 Build a small command-line tool that runs a folder of labelled documents through each model and reports the mistakes. It can later power the console's test screen.
 
-- [ ] Set up the project, with API keys and sample documents excluded from git
-- [ ] Define about five document types with accept and reject rules
+- [x] Set up the project, with API keys and real documents excluded from git
+- [x] Define about five document types with accept and reject rules
 - [ ] Collect 300-500 labelled documents we are allowed to use, including lookalikes and poor phone photos
-- [ ] Extract text from digital PDFs; turn scanned pages into images
+- [x] Extract text from digital PDFs; turn scanned pages into images
 - [ ] Add Jev 1.16 and Microsoft-Decision-1.1 behind one shared interface
 - [ ] Compare text and image input for each model
 - [ ] Report errors, review rate, response time and cost for each document type
 - [ ] Tune the cutoffs on one part of the documents and score on the rest
 - [ ] Test whether an LLM recheck fixes more unclear cases than it breaks
+
+**First run (24 December 2026):** Perplexity's free Decider V1.3 and Decider Flash V1.3 caught 12 of 12 wrong documents and rejected none of 9 good ones, on made-up samples. V1.3 sent 2 good documents to review and Flash sent 4. Free models are for development only; Jev and Microsoft still need testing.
 
 Use made-up or properly cleared documents until the provider terms are settled. Made-up documents can test the tool, but not real-world accuracy.
 

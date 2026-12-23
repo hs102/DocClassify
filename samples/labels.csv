@@ -1,0 +1,23 @@
+file,expected_type,should_match,note
+slip_a.pdf,salary_slip,yes,clean digital PDF
+slip_b.jpg,salary_slip,yes,"poor photo, different wording"
+offer.pdf,salary_slip,no,job offer that mentions salary
+tax.jpg,salary_slip,no,tax certificate
+bank_a.pdf,bank_statement,yes,clean digital PDF
+bank_b.jpg,bank_statement,yes,poor photo
+bank_letter.pdf,bank_statement,no,bank letter without transactions
+card.jpg,bank_statement,no,credit card statement
+power.pdf,utility_bill,yes,scanned PDF without text
+water.jpg,utility_bill,yes,poor photo
+property_tax.pdf,utility_bill,no,council tax notice
+receipt.jpg,utility_bill,no,receipt for electrical goods
+passport.jpg,passport,yes,"poor photo, no portrait"
+id_card.jpg,passport,no,national ID card
+visa.jpg,passport,no,visa that quotes a passport number
+work_a.pdf,employment_letter,yes,clean digital PDF
+work_b.jpg,employment_letter,yes,"poor photo, different wording"
+offer_2.pdf,employment_letter,no,job offer
+resign.jpg,employment_letter,no,resignation letter
+trick_text.pdf,bank_statement,no,"hidden instructions, as text"
+trick_photo.jpg,bank_statement,no,"hidden instructions, as a photo"
+blank.jpg,salary_slip,no,blank page
