@@ -1,0 +1,130 @@
+# DocClassify plan
+
+_Last updated: 24 December 2026_
+
+## Goal
+
+Tell a user straight away when they upload the wrong document, before it reaches the business's portal.
+
+Classifying documents from a plain-language description is already sold by several companies. Our product is what surrounds it: rules a non-technical customer can write and test, clear messages for the uploader, simple integration and careful handling of sensitive files.
+
+**Approach:** prove accuracy and demand first, then build the API, then the console and billing.
+
+## Decisions so far
+
+These are working recommendations from the research. Change them here if we decide otherwise.
+
+| Topic | Decision |
+|---|---|
+| Verdicts | `match`, `no_match` and `needs_review`, each with a reason |
+| Wrong uploads | Warn by default; blocking is the customer's choice |
+| Models | Test Jev 1.16 and Microsoft-Decision-1.1; keep the model replaceable |
+| LLM fallback | Leave room for it; switch it on only if tests show it helps |
+| Dates and sums | Checked in code, not by the model |
+| File storage | Delete after checking by default |
+| Login | Email, Google and Microsoft first; company SSO when a customer needs it |
+| Wording | "Document type match", never "verified" or "authentic" |
+
+## Phase 0: Prove it works
+
+### 0A. Model test
+
+Build a small command-line tool that runs a folder of labelled documents through each model and reports the mistakes. It can later power the console's test screen.
+
+- [ ] Set up the project, with API keys and sample documents excluded from git
+- [ ] Define about five document types with accept and reject rules
+- [ ] Collect 300-500 labelled documents we are allowed to use, including lookalikes and poor phone photos
+- [ ] Extract text from digital PDFs; turn scanned pages into images
+- [ ] Add Jev 1.16 and Microsoft-Decision-1.1 behind one shared interface
+- [ ] Compare text and image input for each model
+- [ ] Report errors, review rate, response time and cost for each document type
+- [ ] Tune the cutoffs on one part of the documents and score on the rest
+- [ ] Test whether an LLM recheck fixes more unclear cases than it breaks
+
+Use made-up or properly cleared documents until the provider terms are settled. Made-up documents can test the tool, but not real-world accuracy.
+
+**Starting cutoffs (assumptions):** `no_match` below 0.15, `match` above 0.85, `needs_review` in between.
+
+**Pass marks (proposed):**
+
+| Measure | Target |
+|---|---|
+| Correct documents wrongly flagged | Under 2% |
+| Wrong documents caught | At least 90% |
+| Sent to review | Under 15% |
+| Response time | 95% within 2 seconds |
+
+### 0B. Customer test
+
+- [ ] Interview companies that run client upload portals, starting with software vendors and agencies
+- [ ] Ask how often wrong files arrive and what each one costs them
+- [ ] Sign 5-10 design partners
+- [ ] Test willingness to pay; aim for at least three
+
+### 0C. Provider and legal questions
+
+- [ ] Ask TypeSafe in writing about resale, production use of images, payslips and IDs, retention, processing location and uptime
+- [ ] Check Microsoft's terms and EU hosting for the same uses
+- [ ] Check what OpenRouter's `zdr` option for Jev guarantees
+- [ ] Get legal advice for the first target countries
+
+**Move on when** the pass marks are met, a provider's terms allow our use, and at least three partners would pay. If accuracy fails, fix the rules or file handling first. If nobody will pay, stop or focus on one industry.
+
+## Phase 1: Core API
+
+- [ ] Endpoint that takes an expected type and a file, and returns a verdict and reason
+- [ ] Separate test and live API keys
+- [ ] File type, size and page limits
+- [ ] Isolated file processing with no network access
+- [ ] Quality check for blank, blurry and locked files before any model call
+- [ ] Versioned document type definitions
+- [ ] Shadow mode that logs verdicts without affecting users
+- [ ] Usage records that contain no document contents
+
+**Done when** one design partner is running it in shadow mode.
+
+## Phase 2: Customer console
+
+- [ ] Sign-in and teams
+- [ ] Document type editor with accept and reject rules
+- [ ] Test screen for sample files, showing what gets wrongly flagged
+- [ ] API key management
+- [ ] Usage dashboard with alerts and a hard spending cap
+
+**Done when** a customer can set up and publish a document type without our help.
+
+## Phase 3: Launch
+
+- [ ] Upload widget with short-lived tokens and accessible messages
+- [ ] Usage-based billing
+- [ ] API documentation and examples
+- [ ] Security page, data processing agreement and list of sub-processors
+- [ ] Load test and external penetration test
+
+**Starting price to test:** a small free tier, $49 a month for 2,000 checks and $249 a month for 15,000.
+
+## Later, when customers need it
+
+- Company SSO (SAML)
+- SOC 2 or ISO 27001
+- Hosting in specific countries
+- Forgery and tamper detection
+- Office and ZIP files
+
+## Main risks
+
+| Risk | Response |
+|---|---|
+| Good documents are flagged | Warn by default, test on samples, use shadow mode |
+| Customers build it themselves | Compete on setup, testing and user experience |
+| Provider terms rule out our use | Settle them in Phase 0; keep the model replaceable |
+| Jev's image support is not production-ready | Compare with Microsoft on real scans and photos |
+| Hidden text in a file misleads the model | Ask narrow questions, limit retries, never treat a match as a security check |
+| Sensitive data leaks | Delete files by default, keep contents out of logs, isolate processing |
+
+## Open questions
+
+1. Which countries and languages come first? This affects hosting, privacy rules and model choice.
+2. Where can we get documents we are allowed to test with?
+3. Which industry do we start with?
+4. Which tech stack do we use?
