@@ -1,0 +1,26 @@
+file,expected_type,should_match,note
+payslip_en.pdf,salary_slip,yes,English
+payslip_ar.pdf,salary_slip,yes,Arabic
+payslip_both.jpg,salary_slip,yes,"both languages, poor photo"
+salary_certificate_ar.pdf,salary_slip,no,"salary certificate, Arabic"
+job_offer_en.pdf,salary_slip,no,job offer
+statement_en.pdf,account_statement,yes,English
+statement_ar.pdf,account_statement,yes,Arabic
+transfer_receipt.jpg,account_statement,no,"single transfer receipt, poor photo"
+bank_letter_ar.pdf,account_statement,no,"bank letter, Arabic"
+cv_en.pdf,cv,yes,English
+cv_ar.pdf,cv,yes,Arabic
+cover_letter_en.pdf,cv,no,cover letter
+reference_ar.pdf,cv,no,"reference letter, Arabic"
+invoice_both.pdf,invoice,yes,"both languages, VAT"
+invoice_ar.jpg,invoice,yes,"Arabic, poor photo"
+quotation_en.pdf,invoice,no,quotation
+delivery_note_ar.pdf,invoice,no,"delivery note, Arabic"
+completion_en.pdf,completion_certificate,yes,English
+completion_ar.jpg,completion_certificate,yes,"Arabic, poor photo"
+progress_report_en.pdf,completion_certificate,no,progress report
+training_certificate_ar.pdf,completion_certificate,no,"training certificate, Arabic"
+approval_en.pdf,approval_letter,yes,English
+approval_ar.pdf,approval_letter,yes,Arabic
+under_review_ar.pdf,approval_letter,no,"still being considered, Arabic"
+rejection_en.jpg,approval_letter,no,"rejection, poor photo"

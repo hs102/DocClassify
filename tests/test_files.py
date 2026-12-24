@@ -81,3 +81,12 @@ def test_enormous_images_are_too_large_not_damaged():
     Image.new("1", (15000, 15000)).save(buffer, "PNG")
     with pytest.raises(files.UnreadableFile, match="too_large"):
         files.read_bytes(buffer.getvalue())
+
+
+@pytest.mark.parametrize("name, route", [
+    ("payslip_ar.pdf", "image"), ("cv_ar.pdf", "image"), ("invoice_both.pdf", "image"),
+    ("payslip_en.pdf", "text"), ("quotation_en.pdf", "text"),
+])
+def test_arabic_pdfs_are_read_as_images(name, route):
+    """PDFium returns many Arabic words with their letters reversed."""
+    assert files.read(SAMPLES.parent / "samples_bahrain" / name).route == route

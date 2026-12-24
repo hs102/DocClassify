@@ -1,0 +1,49 @@
+# Document types for Bahrain, used by the documents in this folder. Same shape as doctypes.toml.
+
+[salary_slip]
+name = "salary slip"
+accept = [
+  "The document is a payslip: a record of pay an employer has issued to an employee for a specific pay period.",
+  "It shows a net pay or take-home amount for that period.",
+]
+reject = ["The document is a job offer, contract, salary certificate or letter rather than a payslip."]
+
+[account_statement]
+name = "account statement"
+accept = [
+  "The document is a statement for a bank account, issued by a bank.",
+  "It lists individual account transactions with dates and amounts.",
+]
+reject = ["The document is a letter from a bank, a single transfer receipt, or a statement from a supplier rather than a bank."]
+
+[cv]
+name = "CV"
+accept = [
+  "The document is a CV or resume in which a person presents their own background to employers.",
+  "It lists the person's work experience or education.",
+]
+reject = ["The document is a cover letter, a reference letter or a job description."]
+
+[invoice]
+name = "invoice"
+accept = [
+  "The document is an invoice: a seller asks a buyer to pay for goods or services.",
+  "It shows an invoice number and a total amount due.",
+]
+reject = ["The document is a quotation, a purchase order, a delivery note or a payment receipt."]
+
+[completion_certificate]
+name = "completion certificate"
+accept = [
+  "The document certifies that work, a project or a service has been completed.",
+  "It names the contractor or supplier who did the work.",
+]
+reject = ["The document is a progress report, a contract, a training certificate or an invoice."]
+
+[approval_letter]
+name = "approval letter"
+accept = [
+  "The document is a letter or notice stating that a specific request or application has been approved.",
+  "It names the organisation giving the approval.",
+]
+reject = ["The document is the application itself, a rejection, or a letter saying the request is still being considered."]

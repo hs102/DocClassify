@@ -1,6 +1,7 @@
 """Turn an uploaded file into text or page images, or say why it can't be read."""
 import io
 import threading
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -13,6 +14,7 @@ MAX_PAGES = 100
 MAX_TEXT_PAGES = 10
 MAX_IMAGE_PAGES = 3
 MAX_TEXT_CHARS = 30_000  # plenty to recognise a type; a small PDF can hold millions
+RTL_SHARE = 0.1
 MIN_TEXT_CHARS = 40  # fewer than this on a page means it is probably a scan
 MAX_SIDE = 1600
 BLANK_STDDEV = 3.0
@@ -73,7 +75,7 @@ def _read_pdf(data: bytes, force_image: bool) -> Document:
             pages = [pdf[i].get_textpage().get_text_bounded().strip()
                      for i in range(min(len(pdf), MAX_TEXT_PAGES))]
             # One scanned page is enough to need images: its content isn't in the text.
-            if pages and all(len(page) >= MIN_TEXT_CHARS for page in pages):
+            if pages and all(len(page) >= MIN_TEXT_CHARS for page in pages) and not _right_to_left("".join(pages)):
                 return Document(text="\n\n".join(pages)[:MAX_TEXT_CHARS])
         images = []
         for i in range(min(len(pdf), MAX_IMAGE_PAGES)):
@@ -87,6 +89,13 @@ def _read_pdf(data: bytes, force_image: bool) -> Document:
     finally:
         pdf.close()
     return _from_images(images)
+
+
+def _right_to_left(text: str) -> bool:
+    """Whether much of it is Arabic or Hebrew. PDFium returns many of those words with their letters
+    reversed, so the page is shown to the model instead."""
+    letters = [c for c in text if c.isalpha()]
+    return sum(unicodedata.bidirectional(c) in ("R", "AL") for c in letters) > RTL_SHARE * len(letters)
 
 
 def _read_image(data: bytes) -> Document:
