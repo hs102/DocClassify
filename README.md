@@ -62,6 +62,18 @@ uv run python -m docclassify.evaluate samples
 
 `samples/` holds made-up documents, created by `make_samples.py`. `samples_bahrain/` holds more, in English and Arabic, for nine types used in Bahrain, with its own rules in `types.toml` (add `--types samples_bahrain/types.toml`). The identity cards and passports are plain mock-ups marked SPECIMEN. The rules are in `doctypes.toml`. Keep real documents in `documents/`, which git ignores.
 
+## Show it to someone
+
+With the key in `.env`, double-click `demo.cmd` on Windows, or run:
+
+```
+uv run python examples/demo.py
+```
+
+It opens the console and a made-up employer's website that uses the upload widget. The checks are real, by the free AI model; the past activity in the console is invented. **Use only the files in `samples_bahrain/`**, because that model's privacy terms have not been reviewed. Everything is deleted when it stops.
+
+The free model allows only so much a minute. Add `--prepare` once beforehand (about 15 minutes) to keep its answers for the sample files, so they come at once while people watch.
+
 ## Run the API and console locally
 
 This uses the same `.env` file. Create a customer, a key and its document types:

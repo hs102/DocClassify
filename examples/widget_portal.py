@@ -22,9 +22,10 @@ from starlette.routing import Route
 HOST, PORT = "127.0.0.1", 8780
 ORIGIN = f"http://{HOST}:{PORT}"
 # Field name, document type in DocClassify, label.
-DOCUMENTS = [("payslip", "salary_slip", "Latest payslip"),
-             ("statement", "bank_statement", "Bank statement"),
-             ("passport", "passport", "Passport")]
+DOCUMENTS = [("identity", "cpr_card", "CPR card"),
+             ("payslip", "salary_slip", "Latest payslip"),
+             ("contract", "work_contract", "Work contract from your last job"),
+             ("statement", "bank_statement", "Bank statement")]
 URL = os.environ.get("DOCCLASSIFY_URL", "http://127.0.0.1:8000").rstrip("/")
 KEY = os.environ.get("DOCCLASSIFY_API_KEY", "")
 
@@ -59,7 +60,7 @@ def home(request):
 <input type="file" id="{escape(name)}" name="{escape(name)}" accept=".pdf,image/*"
   data-docclassify="{escape(kind)}" data-token-url="/docclassify-token" data-color="#123c36"></div>"""
                      for name, kind, label in DOCUMENTS)
-    return page(f"""<h1>Apply for a job</h1><p>Add your details and three documents.</p>
+    return page(f"""<h1>Apply for a job</h1><p>Add your details and four documents.</p>
 <form method="post" action="/apply" enctype="multipart/form-data">
 <div class="field"><label for="name">Your name</label><input type="text" id="name" name="name" autocomplete="name"></div>
 {fields}
