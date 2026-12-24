@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from console_world import concrete, console_routes
+from console_world import PASSWORD, concrete, console_routes
 from docclassify import console as console_pages
 from docclassify import doctypes, type_pages
 from docclassify.store import ApiKey
@@ -246,7 +246,7 @@ def test_starter_templates(console):
 def test_api_keys(console):
     console.publish()
     owner = console.owner()
-    page = owner.post("/keys", {"mode": "live", "name": "Portal"}).text
+    page = owner.post("/keys", {"mode": "live", "name": "Portal", "password": PASSWORD}).text
     key = re.search(r"dc_live_[\w-]{40,}", page).group(0)
     assert console.store.authenticate(key).org_id == console.org
     listed = owner.get("/keys").text
@@ -302,7 +302,7 @@ def test_hostile_names_and_rules_are_escaped(console):
     browser.post(f"/invite/{token}", {"name": HOSTILE, "password": "correct horse battery"})
     browser.login("h@h.test")
     browser.post("/types/new", form(name=HOSTILE, key="bad", accept=[HOSTILE], reject=[HOSTILE + "2"]))
-    browser.post("/keys", {"mode": "test", "name": HOSTILE[:60]})
+    browser.post("/keys", {"mode": "test", "name": HOSTILE[:60], "password": PASSWORD})
     pages = [invite_page] + [browser.get(path).text for path in (
         "/", "/types/bad", "/types/bad/publish", "/types/bad/test", "/keys", "/team", "/keys/1/revoke",
         f"/team/{console.sql('SELECT id FROM users WHERE org_id = ?', (org,))[0]['id']}/disable")]

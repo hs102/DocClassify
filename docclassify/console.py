@@ -11,12 +11,13 @@ import re
 import secrets
 from collections import Counter
 from datetime import datetime, timezone
+from functools import partial
 from importlib.resources import files
 
 from starlette.responses import Response
 
 from . import auth, sso, type_pages
-from .accounts import LastOwner
+from .accounts import ROLES, LastOwner
 from .checks import ApiError
 from .store import MODES
 from .web import Page, Web, templates
@@ -76,6 +77,7 @@ class Console:
     def __init__(self, web: Web):
         self.web, self.store = web, web.store
         self.throttle = auth.Throttle()
+        self.proofs = auth.Throttle()  # apart, or strangers failing to sign in could block a signed-in owner
         self.callbacks = auth.Throttle(per_email=20)  # answers from providers, by address only
         folder = files("docclassify") / "static"
         self.static = {name: (folder / name).read_bytes() for name in STATIC}
@@ -185,6 +187,7 @@ class Console:
         if not self.store.use_reset(token, password_hash):
             raise ApiError(*BAD_LINK)
         self.throttle.clear(email)  # whoever has the link may sign in at once
+        self.proofs.clear(email)
         return self.web.forget(self.web.redirect("/login?reset=1"))
 
     # Signing in with Google or Microsoft. These pages exist only when one of them is configured.
@@ -299,52 +302,56 @@ class Console:
     # The account
 
     def account(self, page, status=200, **values):
-        user = page.session.user_id
-        has_password = self.store.has_password(user)
-        return self.web.render(
-            "account.html", page, status, connected=self.store.identities(user), ask_password=has_password,
-            stale=not has_password and not self.store.signed_in_recently(self.web.token(page)), **values)
+        return self.web.render("account.html", page, status, connected=self.store.identities(page.session.user_id),
+                               **self._asks(page), **values)
 
-    def _prove(self, page) -> tuple[str, Response | None]:
-        """Changing how someone signs in takes their password every time, so that a stolen session is not enough.
-        Without a password it takes a recent sign-in. Returns the hash it was checked against, or a refusal."""
+    def _asks(self, page) -> dict:
+        """What a page with a form that needs proof has to show: a password box, or that the sign-in is too old."""
+        ask = self.store.has_password(page.session.user_id)
+        return {"ask_password": ask, "stale": not ask and not self.store.signed_in_recently(self.web.token(page))}
+
+    def _prove(self, page, refuse) -> tuple[tuple[str, str] | None, Response | None]:
+        """Changing how someone signs in, or letting anyone or anything in, takes their password every time, so
+        that a stolen session is not enough. Without a password it takes a recent sign-in. Returns the proof for
+        the store, or a refusal made with `refuse(page, status, error=...)`."""
+        token = self.web.token(page)
         if not self.store.has_password(page.session.user_id):
-            if self.store.signed_in_recently(self.web.token(page)):
-                return "", None
-            return "", self.account(page, 403, error="Sign out and sign in again, then try again.")
+            if self.store.signed_in_recently(token):
+                return (token, ""), None
+            return None, refuse(page, 403, error="Sign out and sign in again, then try again.")
         email, password, address = page.session.email, page.secret("password"), _address(page)
         if not password:
-            return "", self.account(page, 403, error="Enter your password to continue.")
-        if not self.throttle.attempt(email, address):
-            return "", self.account(page, 429, error="Too many attempts. Please wait 15 minutes and try again.")
+            return None, refuse(page, 403, error="Enter your password to continue.")
+        if not self.proofs.attempt(email, address):
+            return None, refuse(page, 429, error="Too many attempts. Please wait 15 minutes and try again.")
         details = self.store.login_details(email)
         try:
             right = auth.verify_password(password, details[1] if details else None)
         except auth.Busy as error:
-            return "", self.account(page, 503, error=str(error))
+            return None, refuse(page, 503, error=str(error))
         if not right:
-            return "", self.account(page, 403, error="That password is not right.")
-        self.throttle.succeeded(email, address)
-        return details[1], None
+            return None, refuse(page, 403, error="That password is not right.")
+        self.proofs.succeeded(email, address)
+        return (token, details[1]), None
 
     def connect(self, page):
         provider = self._provider(page)
-        proof, refused = self._prove(page)
+        proof, refused = self._prove(page, self.account)
         if refused:
             return refused
         url, cookie, state = self._begin(provider, "connect")
-        if not self.store.begin_connect(self.web.token(page), proof, state):
+        if not self.store.begin_connect(*proof, state):
             raise ApiError(*ACCESS_CHANGED)
         # A redirect after a form post would be stopped by form-action 'self', so the page moves on itself.
         return self._keep_flow(self.web.render("leaving.html", page, provider=provider, url=url), cookie)
 
     def disconnect(self, page):
         provider = self._provider(page)
-        proof, refused = self._prove(page)
+        proof, refused = self._prove(page, self.account)
         if refused:
             return refused
         try:
-            if not self.store.detach_identity(self.web.token(page), proof, provider.key, tuple(self.web.providers)):
+            if not self.store.detach_identity(*proof, provider.key, tuple(self.web.providers)):
                 raise ApiError(*ACCESS_CHANGED)
         except ValueError as error:
             return self.account(page, 409, error=f"{error}.")
@@ -367,13 +374,17 @@ class Console:
     # API keys
 
     def keys(self, page, status=200, **values):
-        return self.web.render("keys.html", page, status, keys=self.store.keys(page.session.org_id), **values)
+        return self.web.render("keys.html", page, status, keys=self.store.keys(page.session.org_id),
+                               **self._asks(page), **values)
 
     def create_key(self, page):
         mode, name = page.field("mode"), " ".join(page.field("name").split())
         if mode not in MODES or len(name) > 60:
             return self.keys(page, 400, error="Choose test or live, and a name of 60 characters at most.")
-        _, key = self.store.create_key(page.session.org_id, mode, name, by=page.session.user_id)
+        proof, refused = self._prove(page, partial(self.keys, name=name, mode=mode))
+        if refused:
+            return refused
+        _, key = self.store.create_key(page.session.org_id, mode, name, by=page.session.user_id, proof=proof)
         return self.keys(page, new_key=key)
 
     def _active_key(self, page) -> dict:
@@ -445,14 +456,18 @@ class Console:
     def team(self, page, status=200, **values):
         org = page.session.org_id
         return self.web.render("team.html", page, status, users=self.store.users(org),
-                               invites=self.store.pending_invites(org), **values)
+                               invites=self.store.pending_invites(org), **self._asks(page), **values)
 
     def create_invite(self, page):
+        email, role = page.field("email"), page.field("role")
+        refuse = partial(self.team, invite_email=email, invite_role=role)
+        proof, refused = self._prove(page, refuse)
+        if refused:
+            return refused
         try:
-            token = self.store.create_invite(page.session.org_id, page.field("email"), page.field("role"),
-                                             by=page.session.user_id)
+            token = self.store.create_invite(page.session.org_id, email, role, by=page.session.user_id, proof=proof)
         except ValueError as error:
-            return self.team(page, 400, error=str(error))
+            return refuse(page, 400, error=str(error))
         return self.team(page, link=f"{self.web.base_url}/invite/{token}")
 
     def cancel_invite(self, page):
@@ -460,27 +475,47 @@ class Console:
             raise ApiError(*NOT_FOUND)
         return self.web.redirect("/team")
 
+    def _member(self, page, disabled: bool) -> dict:
+        number = _id(page)
+        for user in self.store.users(page.session.org_id):
+            if user["id"] == number and bool(user["disabled_at"]) == disabled:
+                return user
+        raise ApiError(*NOT_FOUND)
+
+    def _confirm_access(self, page, title: str, button: str, message: str, **fields):
+        """The refusal for the buttons in the list of members, which have no room for a password: a page that
+        asks for it and posts the same form again."""
+        def refuse(page, status, error):
+            asks = self._asks(page)
+            if asks["ask_password"] and "password" not in page.form:
+                status, error = 200, None  # the first press of the button, so nothing went wrong
+            return self.web.render("confirm.html", page, status, title=title, button=button, message=message,
+                                   back="/team", fields=fields, harmless=True, error=error, **asks)
+        return refuse
+
     def set_role(self, page):
+        user, role = self._member(page, disabled=False), page.field("role")
+        if role not in ROLES:
+            return self.team(page, 400, error="The role is owner or member")
+        proof, refused = self._prove(page, self._confirm_access(
+            page, "Change this role?", "Change role",
+            f"{user['name']} ({user['email']}) will be {'an owner' if role == 'owner' else 'a member'}.", role=role))
+        if refused:
+            return refused
         try:
-            if not self.store.set_role(page.session.org_id, _id(page), page.field("role"),
-                                       by=page.session.user_id):
+            if not self.store.set_role(page.session.org_id, user["id"], role, by=page.session.user_id, proof=proof):
                 raise ApiError(*NOT_FOUND)
         except LastOwner as error:
             return self.team(page, 409, error=str(error))
-        except ValueError as error:
-            return self.team(page, 400, error=str(error))
         return self.web.redirect("/team")
 
     def confirm_disable(self, page):
-        number = _id(page)
-        for user in self.store.users(page.session.org_id):
-            if user["id"] == number and not user["disabled_at"]:
-                return self.web.render(
-                    "confirm.html", page, title="Disable this member?", button="Disable member", back="/team",
-                    message=f"{user['name']} ({user['email']}) will be signed out and will not be able to "
-                            "sign in again." + (" Every invite that is still waiting will be cancelled, in case "
-                                                "they made one." if user["role"] == "owner" else ""))
-        raise ApiError(*NOT_FOUND)
+        user = self._member(page, disabled=False)
+        return self.web.render(
+            "confirm.html", page, title="Disable this member?", button="Disable member", back="/team",
+            message=f"{user['name']} ({user['email']}) will be signed out and will not be able to "
+                    "sign in again." + (" Every invite that is still waiting will be cancelled, in case "
+                                        "they made one." if user["role"] == "owner" else ""))
 
     def disable(self, page):
         try:
@@ -491,7 +526,13 @@ class Console:
         return self.web.redirect("/team")
 
     def enable(self, page):
-        if not self.store.enable_user(page.session.org_id, _id(page), by=page.session.user_id):
+        user = self._member(page, disabled=True)
+        proof, refused = self._prove(page, self._confirm_access(
+            page, "Enable this member?", "Enable member",
+            f"{user['name']} ({user['email']}) will be able to sign in again as {user['role']}."))
+        if refused:
+            return refused
+        if not self.store.enable_user(page.session.org_id, user["id"], by=page.session.user_id, proof=proof):
             raise ApiError(*NOT_FOUND)
         return self.web.redirect("/team")
 

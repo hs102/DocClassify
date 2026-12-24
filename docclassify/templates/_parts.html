@@ -23,6 +23,7 @@
   </svg>
 </div>
 {% endmacro %}
+{% macro password(id="password") %}<div><label for="{{ id }}">Your password</label><input id="{{ id }}" name="password" type="password" autocomplete="current-password" maxlength="1024" required></div>{% endmacro %}
 {% macro icon(name) %}<svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="{{ {
   "": "M2.5 2.5h4.5v5H2.5zM9 2.5h4.5v3H9zM9 7.5h4.5v6H9zM2.5 9.5h4.5v4H2.5z",
   "types": "M4 1.75h5l3.25 3.25v9.25H4zM9 1.75V5h3.25M6.25 9.5l1.25 1.25L10 8.25",

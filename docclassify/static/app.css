@@ -208,6 +208,7 @@ label { font-weight: 500; }
 .line { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
 .line > div { display: grid; gap: 5px; }
 .line label { font-size: 12.5px; }
+.line > a { padding-block: 7px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
 
 /* Rules */

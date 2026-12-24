@@ -8,10 +8,13 @@
   <p class="actions"><code id="secret" class="secret">{{ new_key }}</code> <button type="button" class="quiet" data-copy="secret" hidden>Copy</button></p>
 </div>
 {% endif %}
+{% if stale and not error %}<p class="text">To create a key, sign out and sign in again.</p>{% endif %}
 <form method="post" action="/keys" class="line panel">
   <input type="hidden" name="csrf" value="{{ session.csrf }}">
-  <div><label for="name">Name (optional)</label><input id="name" name="name" maxlength="60"></div>
-  <div><label for="mode">Mode</label><select id="mode" name="mode"><option value="test">Test</option><option value="live">Live</option></select></div>
+  <div><label for="name">Name (optional)</label><input id="name" name="name" maxlength="60" autocomplete="off" value="{{ name or '' }}"></div>
+  <div><label for="mode">Mode</label><select id="mode" name="mode"><option value="test">Test</option><option value="live"{% if mode == "live" %} selected{% endif %}>Live</option></select></div>
+  {% if ask_password %}{{ parts.password() }}{% endif %}
+
   <button>Create key</button>
 </form>
 {% if keys %}

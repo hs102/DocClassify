@@ -15,9 +15,8 @@
   <p class="dim">{% if provider.key in connected %}Connected{% if connected[provider.key] %}: {{ connected[provider.key] }}{% endif %}{% else %}Not connected{% endif %}</p>
   <form method="post" action="/account/{{ "disconnect" if provider.key in connected else "connect" }}/{{ provider.key }}" class="line">
     <input type="hidden" name="csrf" value="{{ session.csrf }}">
-    {% if ask_password %}
-    <div><label for="password-{{ provider.key }}">Your password</label><input id="password-{{ provider.key }}" name="password" type="password" autocomplete="current-password" maxlength="1024" required></div>
-    {% endif %}
+    {% if ask_password %}{{ parts.password("password-" ~ provider.key) }}{% endif %}
+
     <button class="quiet">{{ "Disconnect" if provider.key in connected else "Connect" }}<span class="vh"> {{ provider.name }}</span></button>
   </form>
 </section>

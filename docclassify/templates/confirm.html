@@ -2,9 +2,14 @@
 {% block title %}{{ title }}{% endblock %}
 {% block content %}
 <p class="text">{{ message }}</p>
-<form method="post" class="actions">
+<form method="post" class="{{ "line" if ask_password else "actions" }}">
   <input type="hidden" name="csrf" value="{{ session.csrf }}">
-  <button class="danger">{{ button }}</button>
+  {% for name, value in (fields or {}).items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+
+  {% if ask_password %}{{ parts.password() }}{% endif %}
+
+  {% if not stale %}<button{% if not harmless %} class="danger"{% endif %}>{{ button }}</button>{% endif %}
+
   <a href="{{ back }}">Cancel</a>
 </form>
 {% endblock %}

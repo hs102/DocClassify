@@ -507,7 +507,7 @@ def test_the_password_at_confirmation_is_throttled(world):
     for _ in range(5):
         assert browser.post("/account/connect/google", {"password": "guess"}).status_code == 403
     assert browser.post("/account/connect/google", {"password": PASSWORD}).status_code == 429
-    assert world.browser().login("member@acme.test").status_code == 429  # one count for both
+    assert world.browser().login("member@acme.test").status_code == 303  # counted apart from signing in
 
 
 def test_someone_without_a_password_signs_in_again_to_confirm(world):

@@ -7,10 +7,13 @@
   <p class="actions"><code id="secret" class="secret">{{ link }}</code> <button type="button" class="quiet" data-copy="secret" hidden>Copy</button></p>
 </div>
 {% endif %}
+{% if stale and not error %}<p class="text">To invite people or change their access, sign out and sign in again.</p>{% endif %}
 <form method="post" action="/team/invite" class="line panel">
   <input type="hidden" name="csrf" value="{{ session.csrf }}">
-  <div><label for="email">Email address</label><input id="email" name="email" type="email" required></div>
-  <div><label for="role">Role</label><select id="role" name="role"><option value="member">Member</option><option value="owner">Owner</option></select></div>
+  <div><label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="off" value="{{ invite_email or '' }}" required></div>
+  <div><label for="role">Role</label><select id="role" name="role"><option value="member">Member</option><option value="owner"{% if invite_role == "owner" %} selected{% endif %}>Owner</option></select></div>
+  {% if ask_password %}{{ parts.password() }}{% endif %}
+
   <button>Create invite link</button>
 </form>
 <div class="scroll" tabindex="0" role="region" aria-label="Members">

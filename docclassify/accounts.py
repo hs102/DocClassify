@@ -19,7 +19,10 @@ class LastOwner(ValueError):
 
 
 class NotOwner(Exception):
-    """The acting user is not, or is no longer, an owner of the organisation."""
+    """The acting user is not, or is no longer, an owner of the organisation, or has not proved who they are."""
+
+
+Proof = tuple[str, str]  # a session's token and the hash its user's password was just checked against, "" for none
 
 
 @dataclass(frozen=True)
@@ -59,7 +62,8 @@ def _digest(token: str) -> str:
 
 
 class Accounts:
-    def create_invite(self, org_id: int, email: str, role: str, *, by: int | None = None) -> str:
+    def create_invite(self, org_id: int, email: str, role: str, *, by: int | None = None,
+                      proof: Proof | None = None) -> str:
         """Return the token. An earlier unused invite for the same address stops working."""
         email = normalise_email(email)
         if role not in ROLES:
@@ -67,7 +71,7 @@ class Accounts:
         self._require_org(org_id)
         token = secrets.token_urlsafe(32)
         with self._write() as db:
-            self._require_owner(db, org_id, by)
+            self._require_proven_owner(db, org_id, by, proof)
             if db.execute("SELECT 1 FROM users WHERE org_id = ? AND email = ?", (org_id, email)).fetchone():
                 raise ValueError("That person is already in this organisation")
             db.execute("DELETE FROM invites WHERE org_id = ? AND email = ? AND used_at IS NULL", (org_id, email))
@@ -242,12 +246,13 @@ class Accounts:
                           "ORDER BY disabled_at IS NOT NULL, email", (org_id,))
         return [dict(zip(("id", "name", "email", "role", "disabled_at"), row)) for row in rows]
 
-    def set_role(self, org_id: int, user_id: int, role: str, *, by: int | None = None) -> bool:
+    def set_role(self, org_id: int, user_id: int, role: str, *, by: int | None = None,
+                 proof: Proof | None = None) -> bool:
         """False if the organisation has no such active user."""
         if role not in ROLES:
             raise ValueError("The role is owner or member")
         with self._write() as db:
-            self._require_owner(db, org_id, by)
+            self._require_proven_owner(db, org_id, by, proof)
             if not self._active_user(db, org_id, user_id, keeps_owner=role == "owner"):
                 return False
             db.execute("UPDATE users SET role = ? WHERE id = ?", (role, user_id))
@@ -267,9 +272,9 @@ class Accounts:
             db.execute("DELETE FROM password_resets WHERE user_id = ?", (user_id,))
         return True
 
-    def enable_user(self, org_id: int, user_id: int, *, by: int | None = None) -> bool:
+    def enable_user(self, org_id: int, user_id: int, *, by: int | None = None, proof: Proof | None = None) -> bool:
         with self._write() as db:
-            self._require_owner(db, org_id, by)
+            self._require_proven_owner(db, org_id, by, proof)
             return bool(db.execute("UPDATE users SET disabled_at = NULL WHERE id = ? AND org_id = ? "
                                    "AND disabled_at IS NOT NULL", (user_id, org_id)).rowcount)
 
@@ -281,6 +286,12 @@ class Accounts:
         if by is not None and not db.execute(
                 "SELECT 1 FROM users WHERE id = ? AND org_id = ? AND role = 'owner' AND disabled_at IS NULL",
                 (by, org_id)).fetchone():
+            raise NotOwner
+
+    def _require_proven_owner(self, db, org_id: int, by: int | None, proof: Proof | None) -> None:
+        """For writes that let someone in: a stolen session must not be enough to keep access after it ends."""
+        self._require_owner(db, org_id, by)
+        if by is not None and (proof is None or self._proven_user(db, *proof) != by):
             raise NotOwner
 
     def _cancel_invites(self, db, org_id: int) -> None:

@@ -231,7 +231,7 @@ def invite_link(response):
 
 def test_invite_creates_one_account_once(console):
     owner = console.owner()
-    path = invite_link(owner.post("/team/invite", {"email": "New@acme.test", "role": "member"}))
+    path = invite_link(owner.post("/team/invite", {"email": "New@acme.test", "role": "member", "password": PASSWORD}))
     token = path.rsplit("/", 1)[1]
     assert token.encode() not in console.path.read_bytes()
     visitor = console.browser()
@@ -244,7 +244,7 @@ def test_invite_creates_one_account_once(console):
     assert user == {"org_id": console.org, "role": "member"}
     assert console.browser().get(path).status_code == 404
     assert console.browser().post(path, {"name": "Eve", "password": PASSWORD}).status_code == 404
-    assert owner.post("/team/invite", {"email": "new@acme.test", "role": "member"}).status_code == 400
+    assert owner.post("/team/invite", {"email": "new@acme.test", "role": "member", "password": PASSWORD}).status_code == 400
 
 
 def test_invites_expire_are_replaced_and_can_be_cancelled(console):
@@ -271,14 +271,14 @@ def test_one_email_belongs_to_one_organisation(console):
 
 def test_the_last_owner_stays(console):
     owner = console.owner()
-    assert owner.post(f"/team/{console.owner_id}/role", {"role": "member"}).status_code == 409
+    assert owner.post(f"/team/{console.owner_id}/role", {"role": "member", "password": PASSWORD}).status_code == 409
     assert owner.post(f"/team/{console.owner_id}/disable").status_code == 409
     with pytest.raises(LastOwner):
         console.store.disable_user(console.org, console.owner_id)
-    assert owner.post(f"/team/{console.owner_id}/role", {"role": "owner"}).status_code == 303
-    assert owner.post(f"/team/{console.owner_id}/role", {"role": "boss"}).status_code == 400
-    assert owner.post(f"/team/{console.member_id}/role", {"role": "owner"}).status_code == 303
-    assert owner.post(f"/team/{console.owner_id}/role", {"role": "member"}).status_code == 303
+    assert owner.post(f"/team/{console.owner_id}/role", {"role": "owner", "password": PASSWORD}).status_code == 303
+    assert owner.post(f"/team/{console.owner_id}/role", {"role": "boss", "password": PASSWORD}).status_code == 400
+    assert owner.post(f"/team/{console.member_id}/role", {"role": "owner", "password": PASSWORD}).status_code == 303
+    assert owner.post(f"/team/{console.owner_id}/role", {"role": "member", "password": PASSWORD}).status_code == 303
     assert owner.get("/team").status_code == 403
 
 
@@ -355,7 +355,7 @@ def test_disabled_members_can_be_enabled_again(console):
     owner.post(f"/team/{console.member_id}/disable")
     assert console.browser().login("member@acme.test").status_code == 401
     assert owner.post(f"/team/{console.other_id}/enable").status_code == 404
-    assert owner.post(f"/team/{console.member_id}/enable").status_code == 303
+    assert owner.post(f"/team/{console.member_id}/enable", {"password": PASSWORD}).status_code == 303
     assert console.browser().login("member@acme.test").status_code == 303
 
 

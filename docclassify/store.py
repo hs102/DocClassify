@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import doctypes
-from .accounts import Accounts
+from .accounts import Accounts, Proof
 
 MODES = ("test", "live")
 
@@ -242,14 +242,15 @@ class Store(Accounts):
             return db.execute("INSERT INTO organisations (name, created_at) VALUES (?, ?)",
                               (name.strip(), _now())).lastrowid
 
-    def create_key(self, org_id: int, mode: str, name: str = "", *, by: int | None = None) -> tuple[int, str]:
+    def create_key(self, org_id: int, mode: str, name: str = "", *, by: int | None = None,
+                   proof: Proof | None = None) -> tuple[int, str]:
         """Return the key's id and the key itself, which cannot be recovered later."""
         if mode not in MODES:
             raise ValueError("The mode is test or live")
         self._require_org(org_id)
         key = f"dc_{mode}_{secrets.token_urlsafe(32)}"
         with self._write() as db:
-            self._require_owner(db, org_id, by)
+            self._require_proven_owner(db, org_id, by, proof)
             row = db.execute("INSERT INTO api_keys (org_id, mode, hash, prefix, created_at, name) "
                              "VALUES (?, ?, ?, ?, ?, ?)", (org_id, mode, _hash(key), key[:12], _now(), name))
             return row.lastrowid, key

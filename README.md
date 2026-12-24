@@ -117,6 +117,7 @@ uv run python -m docclassify.admin invite 1 you@example.com --role owner
 (Skip `create-org` if you already made the organisation.) Start the server, open the printed link, choose a password, and you are signed in. Later visits go to http://127.0.0.1:8000/login. The link works once, for 7 days.
 
 - Owners can also invite people from the Team page. No email is sent, so pass the link on yourself.
+- Inviting someone, changing a role, enabling a member and creating an API key ask for the owner's password each time, so a stolen session alone cannot be used to keep access. Owners who sign in only with Google or Microsoft have no password to ask for. They need to have signed in during the last 10 minutes, so for them a session stolen within that time is enough.
 - `reset-password you@example.com` prints a one-time link that lasts 24 hours.
 - `set-plan-limit 1 5000` sets how many checks a month an organisation's plan allows (1,000 by default). Owners can set a lower limit of their own on the Usage page. Every check counts, including tests in the console, and at the limit new checks are refused.
 
