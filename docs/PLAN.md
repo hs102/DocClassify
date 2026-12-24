@@ -74,14 +74,16 @@ Use made-up or properly cleared documents until the provider terms are settled. 
 
 ## Phase 1: Core API
 
-- [ ] Endpoint that takes an expected type and a file, and returns a verdict and reason
-- [ ] Separate test and live API keys
-- [ ] File type, size and page limits
-- [ ] Isolated file processing with no network access
-- [ ] Quality check for blank, blurry and locked files before any model call
-- [ ] Versioned document type definitions
-- [ ] Shadow mode that logs verdicts without affecting users
-- [ ] Usage records that contain no document contents
+- [x] Endpoint that takes an expected type and a file, and returns a verdict and reason
+- [x] Separate test and live API keys
+- [x] File type, size and page limits
+- [ ] Isolated file processing with no network access. The separate process, time limit and clean environment work. **Still needed before any real document is processed:**
+  - [ ] Test the network and disk block on Linux, including Ubuntu 24.04 and Docker, which may refuse it by default
+  - [ ] Harden it: drop all privileges, limit processes, and stop leftover child processes (or use a ready-made sandbox such as bubblewrap)
+- [x] Quality check for blank, blurry and locked files before any model call
+- [x] Versioned document type definitions
+- [x] Shadow mode that logs verdicts without affecting users
+- [x] Usage records that contain no document contents
 
 **Done when** one design partner is running it in shadow mode.
 

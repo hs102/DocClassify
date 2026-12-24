@@ -43,7 +43,7 @@ def check(client: Client, model: str, label: dict, folder: Path, types: dict, fo
         }
     except files.UnreadableFile as error:
         row |= {"verdict": "unreadable", "reason": error.code}
-    except ModelError as error:
+    except (ModelError, verdict.InvalidAnswer) as error:
         row |= {"verdict": "error", "reason": str(error)}
     row["outcome"] = outcome(label["should_match"] == "yes", row["verdict"])
     return row

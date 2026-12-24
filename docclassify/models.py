@@ -1,7 +1,9 @@
 """Ask an OpenRouter decision model typed questions about a document."""
 import base64
 import hashlib
+import http.client
 import json
+import math
 import os
 import threading
 import time
@@ -18,7 +20,11 @@ RETRY_STATUSES = {429, 500, 502, 503, 504}
 
 
 class ModelError(Exception):
-    pass
+    """The message may echo the request, so never log or return it from the API."""
+
+    def __init__(self, message: str, status: int | None = None):
+        super().__init__(message)
+        self.status = status  # HTTP status, safe to log
 
 
 @dataclass(frozen=True)
@@ -26,6 +32,13 @@ class Answer:
     answers: dict
     seconds: float  # the successful request only, without queueing or retries
     cost: float
+
+
+def _cost(result: dict) -> float:
+    """What the provider says it charged, or 0 if that is not a usable number."""
+    cost = (result.get("usage") or {}).get("cost")
+    usable = isinstance(cost, (int, float)) and not isinstance(cost, bool) and math.isfinite(cost) and cost > 0
+    return float(cost) if usable else 0.0
 
 
 def load_key(env_file: Path) -> str:
@@ -77,11 +90,13 @@ class Pacer:
 
 
 class Client:
-    def __init__(self, key: str, cache_dir: Path | None = None, interval: float = 3.1, attempts: int = 5):
+    def __init__(self, key: str, cache_dir: Path | None = None, interval: float = 3.1, attempts: int = 5,
+                 timeout: float = 45):
         self._key = key
         self._cache_dir = cache_dir
         self._pacer = Pacer(interval)
         self._attempts = attempts
+        self._timeout = timeout
 
     def ask(self, model: str, document: Document, questions: dict) -> Answer:
         payload = json.dumps(build_body(model, document, questions), sort_keys=True).encode()
@@ -104,19 +119,22 @@ class Client:
         request = urllib.request.Request(URL, payload, {
             "Authorization": f"Bearer {self._key}", "Content-Type": "application/json"})
         for attempt in range(self._attempts):
+            status = None
             self._pacer.wait()
             start = time.monotonic()
             try:
-                with urllib.request.urlopen(request, timeout=45) as response:
+                with urllib.request.urlopen(request, timeout=self._timeout) as response:
                     result = json.load(response)
-                return Answer(result["answers"], time.monotonic() - start,
-                              result.get("usage", {}).get("cost") or 0.0)
+                return Answer(result["answers"], time.monotonic() - start, _cost(result))
             except urllib.error.HTTPError as error:
+                status = error.code
                 message = f"HTTP {error.code}: {error.read().decode(errors='replace')[:300]}"
                 retry = error.code in RETRY_STATUSES
-            except (urllib.error.URLError, TimeoutError) as error:
+            except (OSError, http.client.HTTPException) as error:  # URLError and timeouts are OSErrors
                 message, retry = f"Network problem: {error}", True
+            except (ValueError, KeyError, TypeError, AttributeError) as error:
+                message, retry = f"Unexpected response: {type(error).__name__}", False
             if not retry or attempt == self._attempts - 1:
-                raise ModelError(message)
+                raise ModelError(message, status)
             time.sleep(min(2 ** (attempt + 1), 20))
         raise AssertionError("unreachable")

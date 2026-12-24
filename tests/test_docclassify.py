@@ -148,3 +148,24 @@ def test_pdfs_can_be_read_from_several_threads(tmp_path):
     with ThreadPoolExecutor(6) as pool:
         routes = [d.route for d in pool.map(files.read, [text, scan] * 60)]
     assert routes == ["text", "image"] * 60
+
+
+NAN, INF = float("nan"), float("inf")
+
+
+@pytest.mark.parametrize("bad", [
+    answers(accept=(0.99, NAN)), answers(accept=(NAN, 0.99)), answers(reject=NAN), answers(accept=(5, 99)),
+    answers(reject=-3), answers(accept=(INF, INF)), answers(accept=(True, True)), answers(accept=("0.99", 0.99)),
+    answers(accept=(None, 0.99)), answers(kind="made_up"), answers(kind=None), answers(kind=["salary_slip"]),
+    {}, {"accept_0": 1}, answers() | {"kind": "salary_slip"},
+])
+def test_malformed_answers_never_give_a_verdict(bad):
+    with pytest.raises(verdict.InvalidAnswer):
+        verdict.decide(SLIP, TYPES, bad)
+
+
+@pytest.mark.parametrize("cost, expected", [
+    (0.002, 0.002), (1, 1.0), (None, 0), (NAN, 0), (INF, 0), (-1, 0), ("SECRET", 0), ({"a": 1}, 0), (True, 0)])
+def test_unusable_costs_become_zero(cost, expected):
+    assert models._cost({"usage": {"cost": cost}}) == expected
+    assert models._cost({}) == models._cost({"usage": None}) == 0
