@@ -101,7 +101,7 @@ Use made-up or properly cleared documents until the provider terms are settled. 
 
 ## Phase 3: Launch
 
-- [ ] Upload widget with short-lived tokens and accessible messages
+- [ ] Upload widget with short-lived tokens and accessible messages ([design](WIDGET.md))
 - [ ] Usage-based billing
 - [ ] API documentation and examples
 - [ ] Security page, data processing agreement and list of sub-processors

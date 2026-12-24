@@ -14,13 +14,13 @@ if (menu) {
   });
 }
 
-// Light, dark, or whatever the system uses. theme.js applies the choice on the next page.
+// Blue (no attribute), light, dark, or whatever the system uses. theme.js applies the choice on the next page.
 const themes = document.querySelector(".themes");
 if (themes) {
   const root = document.documentElement;
   const mark = () => {
     for (const button of themes.children) {
-      button.setAttribute("aria-pressed", String(button.dataset.themeChoice === (root.dataset.theme || "system")));
+      button.setAttribute("aria-pressed", String(button.dataset.themeChoice === (root.dataset.theme || "blue")));
     }
   };
   themes.hidden = false;
@@ -28,10 +28,10 @@ if (themes) {
   themes.addEventListener("click", (event) => {
     const choice = event.target.closest("button")?.dataset.themeChoice;
     if (!choice) return;
-    if (choice === "system") delete root.dataset.theme;
+    if (choice === "blue") delete root.dataset.theme;
     else root.dataset.theme = choice;
     try {
-      if (choice === "system") localStorage.removeItem("theme");
+      if (choice === "blue") localStorage.removeItem("theme");
       else localStorage.setItem("theme", choice);
     } catch { /* storage is blocked, so it lasts for this page */ }
     mark();
