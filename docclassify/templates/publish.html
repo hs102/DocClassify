@@ -6,7 +6,7 @@
   Your API uses it at once{% if published and published.shadow %}, still in shadow mode{% endif %}.</p>
 {% if old and old.name != draft.name %}<p>Name changes from "{{ old.name }}" to "{{ draft.name }}".</p>{% endif %}
 {% for heading, added, removed in changes %}
-<section class="text">
+<section class="text panel">
 <h2>{{ heading }}</h2>
 {% if not added and not removed %}<p class="dim">No changes.</p>{% else %}
 <ul class="changes">

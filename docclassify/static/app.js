@@ -14,6 +14,85 @@ if (menu) {
   });
 }
 
+// Light, dark, or whatever the system uses. theme.js applies the choice on the next page.
+const themes = document.querySelector(".themes");
+if (themes) {
+  const root = document.documentElement;
+  const mark = () => {
+    for (const button of themes.children) {
+      button.setAttribute("aria-pressed", String(button.dataset.themeChoice === (root.dataset.theme || "system")));
+    }
+  };
+  themes.hidden = false;
+  mark();
+  themes.addEventListener("click", (event) => {
+    const choice = event.target.closest("button")?.dataset.themeChoice;
+    if (!choice) return;
+    if (choice === "system") delete root.dataset.theme;
+    else root.dataset.theme = choice;
+    try {
+      if (choice === "system") localStorage.removeItem("theme");
+      else localStorage.setItem("theme", choice);
+    } catch { /* storage is blocked, so it lasts for this page */ }
+    mark();
+  });
+}
+
+// One day's numbers beside the pointer, or with the arrow keys. The usage page has them all in a table.
+for (const chart of document.querySelectorAll(".chart")) {
+  const days = [...chart.querySelectorAll("g")];
+  const svg = chart.querySelector("svg");
+  const tip = document.createElement("div");
+  tip.className = "tip";
+  tip.setAttribute("role", "status");
+  tip.hidden = true;
+  chart.append(tip);
+  svg.tabIndex = 0;
+  let current = -1;
+  const show = (index) => {
+    days[current]?.classList.remove("on");
+    current = index;
+    const day = days[index];
+    tip.hidden = !day;
+    if (!day) return;
+    day.classList.add("on");
+    const title = document.createElement("strong");
+    title.textContent = day.dataset.day;
+    const rows = [["", "Checks", "total"], ["match", "Match", "match"], ["needs_review", "Needs review", "needsReview"],
+      ["no_match", "No match", "noMatch"], ["error", "Not checked", "error"]].map(([name, label, field]) => {
+      const row = document.createElement("div");
+      if (name) {
+        const key = document.createElement("span");
+        key.className = `key ${name}`;
+        row.append(key);
+      }
+      const value = document.createElement("b");
+      value.textContent = day.dataset[field];
+      row.append(label, value);
+      return row;
+    });
+    tip.replaceChildren(title, ...rows);
+    const slot = day.querySelector(".slot").getBoundingClientRect();
+    const box = chart.getBoundingClientRect();
+    const right = slot.right - box.left + 8;
+    const x = right + tip.offsetWidth > box.width ? slot.left - box.left - tip.offsetWidth - 8 : right;
+    tip.style.transform = `translate(${Math.max(0, Math.round(x))}px, 8px)`;
+  };
+  days.forEach((day, i) => {
+    day.querySelector("title").remove(); // or the browser shows its own as well
+    day.addEventListener("pointerenter", () => show(i));
+  });
+  svg.addEventListener("pointerleave", () => show(-1));
+  svg.addEventListener("blur", () => show(-1));
+  svg.addEventListener("keydown", (event) => {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (step) {
+      event.preventDefault();
+      show(Math.min(days.length - 1, Math.max(0, current + step)));
+    } else if (event.key === "Escape") show(-1);
+  });
+}
+
 for (const button of document.querySelectorAll("[data-copy]")) {
   if (!navigator.clipboard) continue;
   button.hidden = false;

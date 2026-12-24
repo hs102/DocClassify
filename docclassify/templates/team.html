@@ -2,12 +2,12 @@
 {% block title %}Team{% endblock %}
 {% block content %}
 {% if link %}
-<div role="status">
+<div role="status" class="panel">
   <p><strong>Send this link to the person yourself. No email is sent.</strong> It works once, for 7 days.</p>
   <p class="actions"><code id="secret" class="secret">{{ link }}</code> <button type="button" class="quiet" data-copy="secret" hidden>Copy</button></p>
 </div>
 {% endif %}
-<form method="post" action="/team/invite" class="line">
+<form method="post" action="/team/invite" class="line panel">
   <input type="hidden" name="csrf" value="{{ session.csrf }}">
   <div><label for="email">Email address</label><input id="email" name="email" type="email" required></div>
   <div><label for="role">Role</label><select id="role" name="role"><option value="member">Member</option><option value="owner">Owner</option></select></div>

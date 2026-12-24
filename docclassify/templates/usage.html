@@ -13,9 +13,9 @@
 {% block content %}
 <div class="two">
 <div class="col">
-  <section>
+  <section class="panel">
     <div class="headline"><p><strong>{{ total|n }}</strong> checks in {{ month|month }}</p>{{ parts.legend() }}</div>
-    {{ parts.chart(daily, highest, month) }}
+    {{ parts.chart(daily, scale, month) }}
     <details>
       <summary>Show as a table</summary>
       <div class="scroll" tabindex="0" role="region" aria-label="Checks per day">
@@ -24,7 +24,7 @@
       </div>
     </details>
   </section>
-  <section>
+  <section class="panel">
     <div class="headline"><h2>By type and result</h2><a href="/usage.csv?month={{ month }}&amp;source={{ channel }}">Download CSV</a></div>
     {% if breakdown %}
     <div class="scroll" tabindex="0" role="region" aria-label="By type and result">
@@ -34,7 +34,7 @@
     {% else %}<p class="dim">No checks.</p>{% endif %}
   </section>
 </div>
-<section>
+<section class="panel">
   <h2>Monthly limit</h2>
   <p>{{ limit|n }} checks. <span class="dim">Your plan allows up to {{ plan|n }}. Every check counts, including console tests. At the limit, new checks are refused.</span></p>
   {% if session.role == "owner" %}

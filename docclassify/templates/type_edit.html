@@ -8,7 +8,7 @@
 {% block tabs %}{% if not new %}{% set tab = "rules" %}{% include "_tabs.html" %}{% endif %}{% endblock %}
 {% block content %}
 <div class="two">
-<form id="editor" method="post" action="/types/{{ 'new' if new else key }}">
+<form id="editor" class="panel" method="post" action="/types/{{ 'new' if new else key }}">
   <input type="hidden" name="csrf" value="{{ session.csrf }}">
   <div class="names">
     <div>
@@ -42,12 +42,12 @@
 </form>
 <div class="col">
   {% if new %}
-  <section>
+  <section class="panel">
     <h2>Start from a template</h2>
     <ul class="todo">{% for template in templates.values() %}<li><a href="/types/new?template={{ template.key }}">{{ template.name|capitalize }}</a></li>{% endfor %}</ul>
   </section>
   {% else %}
-  <section>
+  <section class="panel">
     <h2>Status</h2>
     <dl class="facts">
       <dt>Key</dt><dd><code>{{ key }}</code></dd>
@@ -63,12 +63,12 @@
     {% endif %}
   </section>
   {% endif %}
-  <section>
+  <section class="panel">
     <h2>Writing good rules</h2>
     <p class="dim">Describe what can be seen in the document, not the person it belongs to. Test the rules with files that look similar but should not match.</p>
   </section>
   {% if published %}
-  <section>
+  <section class="panel">
     <h2>Shadow mode: {{ "on" if published.shadow else "off" }}</h2>
     <p class="dim">Checks are recorded in your usage, but your users see no result.</p>
     <form method="post" action="/types/{{ key }}/shadow">
@@ -77,7 +77,7 @@
       <button class="quiet">Turn {{ "off" if published.shadow else "on" }}</button>
     </form>
   </section>
-  <section>
+  <section class="panel">
     <h2>Versions</h2>
     <ul class="versions">
       {% for version, at, definition in versions %}

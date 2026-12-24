@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from console_world import concrete, console_routes
+from docclassify import console as console_pages
 from docclassify import doctypes, type_pages
 from docclassify.store import ApiKey
 
@@ -287,7 +288,7 @@ def test_usage_and_csv(console):
         assert owner.get(f"/usage.csv?{bad}").status_code == 400
 
 
-HOSTILE = '"><script>alert(1)</script>{{7*7}}'
+HOSTILE = '"><script>alert(1)</script>{{77*77}}'
 
 
 def test_hostile_names_and_rules_are_escaped(console):
@@ -308,7 +309,7 @@ def test_hostile_names_and_rules_are_escaped(console):
     pages.append(browser.get("/types/bad").text)
     for page in pages:
         assert "<script>alert" not in page
-        assert "49<" not in page  # the template syntax in the name was not evaluated
+        assert "5929<" not in page  # the template syntax in the name was not evaluated
     assert sum("&lt;script&gt;" in page for page in pages) >= 8
 
 
@@ -394,3 +395,8 @@ def test_overview_points_out_what_needs_attention(console):
 def test_odd_months_are_a_bad_request(console):
     assert console.member().get("/usage.csv?month=\u0662026-12").status_code == 400
     assert console.member().get("/usage.csv?month=2\u0660\u0662\u0666-12").status_code == 400
+
+
+@pytest.mark.parametrize("highest, scale", [(0, 2), (1, 2), (3, 4), (17, 20), (192, 200), (1601, 2000)])
+def test_the_chart_ends_on_a_round_number(highest, scale):
+    assert console_pages._scale(highest) == scale

@@ -111,6 +111,7 @@ To change the logo, put your own files in `docclassify/static/` under the same n
 | File | Used in | Size |
 |---|---|---|
 | `logo.svg` | Sidebar and sign-in page, on a dark background | 24 px high, up to 168 px wide (now 127 x 24) |
+| `logo-light.svg` | The same places in the light theme, on a light background | The same size as `logo.svg` |
 | `favicon.svg` | Browser tab | Square, 32 x 32 |
 | `icon-180.png` | Phone home screen | 180 x 180, no transparency |
 

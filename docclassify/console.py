@@ -23,7 +23,8 @@ NOT_FOUND = (404, "not_found", "There is nothing at this address.")
 BAD_LINK = (404, "bad_link", "This link is no longer valid. Ask for a new one.")
 RESULTS = {"match": "Match", "no_match": "No match", "needs_review": "Needs review",
            "incomplete": "Not finished"}
-STATIC = {"app.css": "text/css", "app.js": "text/javascript", "logo.svg": "image/svg+xml",
+STATIC = {"app.css": "text/css", "app.js": "text/javascript", "theme.js": "text/javascript",
+          "logo.svg": "image/svg+xml", "logo-light.svg": "image/svg+xml", "chevron.svg": "image/svg+xml",
           "favicon.svg": "image/svg+xml", "icon-180.png": "image/png",
           "geist.woff2": "font/woff2"}
 
@@ -312,7 +313,17 @@ def _by_day(rows: list[dict], month: str) -> dict:
     for day in range(1, calendar.monthrange(*map(int, month.split("-")))[1] + 1):
         counts = _count([row for row in rows if row["date"] == f"{month}-{day:02}"])
         days.append({"day": day, "counts": counts, "total": sum(counts.values())})
-    return {"daily": days, "highest": max(day["total"] for day in days) or 1}
+    return {"daily": days, "scale": _scale(max(day["total"] for day in days))}
+
+
+def _scale(highest: int) -> int:
+    """The top of the chart: a round, even number, so that half of it is whole."""
+    power = 1
+    while True:
+        for step in (2, 4, 6, 8, 10, 12, 16):
+            if step * power >= highest:
+                return step * power
+        power *= 10
 
 
 def _attention(types: list[dict]) -> list[tuple[str, str, str]]:

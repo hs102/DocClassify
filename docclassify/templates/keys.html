@@ -2,12 +2,12 @@
 {% block title %}API keys{% endblock %}
 {% block content %}
 {% if new_key %}
-<div role="status">
+<div role="status" class="panel">
   <p><strong>Copy this key now. It is shown only once.</strong></p>
   <p class="actions"><code id="secret" class="secret">{{ new_key }}</code> <button type="button" class="quiet" data-copy="secret" hidden>Copy</button></p>
 </div>
 {% endif %}
-<form method="post" action="/keys" class="line">
+<form method="post" action="/keys" class="line panel">
   <input type="hidden" name="csrf" value="{{ session.csrf }}">
   <div><label for="name">Name (optional)</label><input id="name" name="name" maxlength="60"></div>
   <div><label for="mode">Mode</label><select id="mode" name="mode"><option value="test">Test</option><option value="live">Live</option></select></div>
@@ -25,7 +25,7 @@
     <td>{{ key.mode|capitalize }}</td>
     <td class="opt">{{ key.created_at|when }}</td>
     <td>{{ key.last_used_at|when }}</td>
-    <td>{% if key.revoked_at %}<span class="dim">Revoked</span>{% else %}Active{% endif %}</td>
+    <td>{% if key.revoked_at %}<span class="tag">Revoked</span>{% else %}<span class="tag on">Active</span>{% endif %}</td>
     <td>{% if not key.revoked_at %}<a href="/keys/{{ key.id }}/revoke">Revoke<span class="vh"> {{ key.name or key.prefix }}</span></a>{% endif %}</td>
   </tr>
   {% endfor %}

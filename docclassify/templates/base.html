@@ -7,6 +7,7 @@
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/static/icon-180.png">
 <link rel="preload" href="/static/geist.woff2" as="font" type="font/woff2" crossorigin>
+<script src="/static/theme.js?v={{ version }}"></script>
 <link rel="stylesheet" href="/static/app.css?v={{ version }}">
 <script src="/static/app.js?v={{ version }}" defer></script>
 </head>
@@ -14,7 +15,7 @@
 <a class="skip" href="#main">Skip to content</a>
 {% block body %}
 <main id="main" class="alone">
-<p class="brand"><img src="/static/logo.svg" width="127" height="24" alt="DocClassify"></p>
+<p class="brand"><img class="on-light" src="/static/logo-light.svg" width="127" height="24" alt="DocClassify"><img class="on-dark" src="/static/logo.svg" width="127" height="24" alt="DocClassify"></p>
 <div>
 {% block content %}{% endblock %}
 </div>

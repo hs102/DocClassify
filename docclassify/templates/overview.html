@@ -4,7 +4,7 @@
 {% block acts %}<span class="dim">{{ month|month }} (UTC)</span>{% endblock %}
 {% block content %}
 {% if new %}
-<section>
+<section class="panel">
   <h2>Get started</h2>
   <ol class="todo">
     <li><a href="/types/new">Create a document type</a>{% if has_type %} <b class="good">Done</b>{% endif %}<span>Say in plain words what makes a payslip a payslip.</span></li>
@@ -19,12 +19,12 @@
   <div><dt><span class="key {{ name }}"></span>{{ label }}</dt><dd>{{ split[name]|n }} <small>{{ parts.share(split[name], total) }}</small></dd></div>
   {% endfor %}
 </dl>
-<div class="two">
-  <section>
+<div class="two even">
+  <section class="panel">
     <div class="headline"><h2>Checks per day</h2>{{ parts.legend() }}</div>
-    {{ parts.chart(daily, highest, month) }}
+    {{ parts.chart(daily, scale, month) }}
   </section>
-  <section>
+  <section class="panel">
     <h2>Needs attention</h2>
     {% if attention %}
     <ul class="todo">{% for link, name, reason in attention %}<li><a href="{{ link }}">{{ name|cap }}</a><span>{{ reason }}</span></li>{% endfor %}</ul>
@@ -32,7 +32,7 @@
   </section>
 </div>
 {% if types %}
-<section>
+<section class="panel">
   <h2>Results by document type</h2>
   <div class="scroll" tabindex="0" role="region" aria-label="Results by document type">
   <table>

@@ -11,9 +11,9 @@
   <tr>
     <th scope="row"><a href="/types/{{ type.key }}">{{ type.name|cap }}</a></th>
     <td class="opt"><code>{{ type.key }}</code></td>
-    <td>{% if type.version %}Version {{ type.version }}{% else %}<span class="dim">Not published</span>{% endif %}</td>
-    <td>{% if type.draft %}Unpublished changes{% else %}<span class="dim">None</span>{% endif %}</td>
-    <td>{% if type.shadow %}On{% else %}<span class="dim">Off</span>{% endif %}</td>
+    <td>{% if type.version %}<span class="tag on">Version {{ type.version }}</span>{% else %}<span class="tag">Not published</span>{% endif %}</td>
+    <td>{% if type.draft %}<span class="tag wait">Unpublished changes</span>{% else %}<span class="dim">None</span>{% endif %}</td>
+    <td>{% if type.shadow %}<span class="tag wait">On</span>{% else %}<span class="dim">Off</span>{% endif %}</td>
     <td class="num opt">{{ type.rules }}</td>
     <td class="num{{ '' if type.total else ' zero' }}">{{ type.total|n }}</td>
     <td><a href="/types/{{ type.key }}/test">Test<span class="vh"> {{ type.name }}</span></a></td>
