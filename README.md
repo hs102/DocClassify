@@ -171,6 +171,16 @@ How it works and why: [docs/WIDGET.md](docs/WIDGET.md).
 | `DOCCLASSIFY_BASE_URL` | `http://127.0.0.1:8000` (used in invite and reset links, and for cookie and origin checks) |
 | `DOCCLASSIFY_HOST`, `DOCCLASSIFY_PORT` | `127.0.0.1`, `8000` |
 
+## Tests
+
+`uv run pytest` runs them here, but the file sandbox can be tested on Linux only. To run everything before each `git push`, and stop the push if something fails, switch this on once:
+
+```
+git config core.hooksPath .githooks
+```
+
+On Windows it needs WSL with Ubuntu 24.04, `bubblewrap` and `uv`; see `.githooks/pre-push`. It takes about two minutes and nothing leaves this computer.
+
 ## Third-party assets
 
 The console uses the [Geist](https://github.com/vercel/geist-font) font under the SIL Open Font License; see `docclassify/static/geist-license.txt`.

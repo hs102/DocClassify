@@ -1,0 +1,38 @@
+#!/bin/sh
+# Runs every test on exactly what is being pushed, and stops the push if one fails. It costs nothing,
+# unlike GitHub Actions. Switch it on once per clone:  git config core.hooksPath .githooks
+# Skip it once, for example for a typo in a document:   git push --no-verify
+#
+# The tests run on Linux, in WSL, because the file sandbox exists only there. The widget's browser tests
+# run here, in Edge or Chrome. Another WSL distribution or user: DOCCLASSIFY_WSL="-d Name -u user".
+set -u
+cd "$(git rev-parse --show-toplevel)" || exit 1
+export MSYS_NO_PATHCONV=1  # Git Bash would rewrite the Linux paths
+wsl="wsl.exe ${DOCCLASSIFY_WSL:--d Ubuntu-24.04 -u dev} --cd ~ --"
+
+commits=$(while read -r _ commit _ _; do echo "$commit"; done | grep -v '^0*$' | sort -u)
+passed=$(git rev-parse --git-dir)/tests-passed  # trees that passed, so the same code is tested once
+for commit in $commits; do
+    tree=$(git rev-parse "$commit^{tree}")
+    grep -qsx "$tree" "$passed" && continue
+    echo "Testing $(git log -1 --format='%h %s' "$commit") before the push, about two minutes..."
+    logs=$(mktemp -d) browser=
+    here=$logs/here
+    mkdir "$here" && git archive "$commit" | tar x -C "$here"
+    if [ -f "$here/tests/test_widget_browser.py" ]; then
+        (cd "$here" && uv run -q --with playwright pytest -q tests/test_widget_browser.py -rs) \
+            > "$logs/browser" 2>&1 < /dev/null &
+        browser=$!
+    fi
+    git archive "$commit" | $wsl sh -c 'mkdir -p .cache/docclassify-tests && cd .cache/docclassify-tests && find . -mindepth 1 -maxdepth 1 ! -name .venv -exec rm -rf {} + && tar x && sh tests/linux.sh' > "$logs/linux" 2>&1
+    linux=$?
+    if [ -n "$browser" ]; then wait "$browser"; browser=$?; else browser=0; touch "$logs/browser"; fi
+    tail -q -n 1 "$logs/linux" "$logs/browser"
+    if [ $linux -ne 0 ] || [ $browser -ne 0 ]; then
+        grep -hE '^(FAILED|ERROR|E  )' "$logs/linux" "$logs/browser" | head -n 20
+        echo "Not pushed: the tests failed. Everything they said is in $logs"
+        exit 1
+    fi
+    echo "$tree" >> "$passed"
+    rm -rf "$logs"
+done
