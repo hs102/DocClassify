@@ -1,0 +1,51 @@
+{% extends "layout.html" %}
+{% import "_parts.html" as parts %}
+{% block title %}Usage{% endblock %}
+{% block acts %}
+<form method="get" action="/usage" class="actions">
+  <label class="vh" for="month">Month (UTC)</label>
+  <select id="month" name="month">{% for option in months %}<option{% if option == month %} selected{% endif %}>{{ option }}</option>{% endfor %}</select>
+  <label class="vh" for="source">Source</label>
+  <select id="source" name="source">{% for option in channels %}<option value="{{ option }}"{% if option == channel %} selected{% endif %}>{{ {"all": "All sources", "live": "Live API", "test": "Test API", "console": "Console tests"}[option] }}</option>{% endfor %}</select>
+  <button class="quiet">Show</button>
+</form>
+{% endblock %}
+{% block content %}
+<div class="two">
+<div class="col">
+  <section>
+    <div class="headline"><p><strong>{{ total|n }}</strong> checks in {{ month|month }}</p>{{ parts.legend() }}</div>
+    {{ parts.chart(daily, highest, month) }}
+    <details>
+      <summary>Show as a table</summary>
+      <div class="scroll" tabindex="0" role="region" aria-label="Checks per day">
+      <table><thead><tr><th scope="col">Day</th><th scope="col" class="num">Checks</th>{% for _, label in parts.verdicts %}<th scope="col" class="num">{{ label }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for day in daily %}<tr><th scope="row">{{ month }}-{{ "%02d"|format(day.day) }}</th><td class="num">{{ day.total|n }}</td>{% for name, _ in parts.verdicts %}<td class="num{{ '' if day.counts[name] else ' zero' }}">{{ day.counts[name]|n }}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
+      </div>
+    </details>
+  </section>
+  <section>
+    <div class="headline"><h2>By type and result</h2><a href="/usage.csv?month={{ month }}&amp;source={{ channel }}">Download CSV</a></div>
+    {% if breakdown %}
+    <div class="scroll" tabindex="0" role="region" aria-label="By type and result">
+    <table><thead><tr><th scope="col">Document type</th><th scope="col">Result</th><th scope="col" class="num">Checks</th></tr></thead>
+    <tbody>{% for type, result, count in breakdown %}<tr><th scope="row">{% if loop.changed(type) %}{{ type }}{% else %}<span class="vh">{{ type }}</span>{% endif %}</th><td>{{ result }}</td><td class="num">{{ count|n }}</td></tr>{% endfor %}</tbody></table>
+    </div>
+    {% else %}<p class="dim">No checks.</p>{% endif %}
+  </section>
+</div>
+<section>
+  <h2>Monthly limit</h2>
+  <p>{{ limit|n }} checks. <span class="dim">Your plan allows up to {{ plan|n }}. Every check counts, including console tests. At the limit, new checks are refused.</span></p>
+  {% if session.role == "owner" %}
+  <form method="post" action="/usage/limit" class="stack">
+    <input type="hidden" name="csrf" value="{{ session.csrf }}">
+    <label for="limit">Your own limit</label>
+    <input id="limit" name="limit" inputmode="numeric" pattern="[0-9]*" value="{{ '' if own is none else own }}" aria-describedby="limit-hint">
+    <p id="limit-hint" class="dim">Leave empty to use the plan's.</p>
+    <button class="quiet">Save limit</button>
+  </form>
+  {% else %}<p class="dim">An owner can change the limit.</p>{% endif %}
+</section>
+</div>
+{% endblock %}

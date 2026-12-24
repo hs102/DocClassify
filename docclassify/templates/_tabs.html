@@ -1,0 +1,4 @@
+<nav class="tabs" aria-label="{{ name }}">
+  <a href="/types/{{ key }}"{% if tab == "rules" %} aria-current="page"{% endif %}>Rules</a>
+  <a href="/types/{{ key }}/test"{% if tab == "test" %} aria-current="page"{% endif %}>Test</a>
+</nav>

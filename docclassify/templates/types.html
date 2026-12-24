@@ -1,0 +1,28 @@
+{% extends "layout.html" %}
+{% block title %}Document types{% endblock %}
+{% block acts %}<a class="button" href="/types/new">New document type</a>{% endblock %}
+{% block content %}
+{% if types %}
+<div class="scroll" tabindex="0" role="region" aria-label="Document types">
+<table>
+  <thead><tr><th scope="col">Name</th><th scope="col" class="opt">Key</th><th scope="col">In use</th><th scope="col">Draft</th><th scope="col">Shadow mode</th><th scope="col" class="num opt">Rules</th><th scope="col" class="num">Checks this month</th><th scope="col"><span class="vh">Test</span></th></tr></thead>
+  <tbody>
+  {% for type in types %}
+  <tr>
+    <th scope="row"><a href="/types/{{ type.key }}">{{ type.name|cap }}</a></th>
+    <td class="opt"><code>{{ type.key }}</code></td>
+    <td>{% if type.version %}Version {{ type.version }}{% else %}<span class="dim">Not published</span>{% endif %}</td>
+    <td>{% if type.draft %}Unpublished changes{% else %}<span class="dim">None</span>{% endif %}</td>
+    <td>{% if type.shadow %}On{% else %}<span class="dim">Off</span>{% endif %}</td>
+    <td class="num opt">{{ type.rules }}</td>
+    <td class="num{{ '' if type.total else ' zero' }}">{{ type.total|n }}</td>
+    <td><a href="/types/{{ type.key }}/test">Test<span class="vh"> {{ type.name }}</span></a></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<p>No document types yet. <a href="/types/new">Create the first one</a>.</p>
+{% endif %}
+{% endblock %}

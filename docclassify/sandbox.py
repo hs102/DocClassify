@@ -5,20 +5,24 @@ import io
 import json
 import logging
 import os
+import shutil
 import subprocess
 import sys
 import threading
 import time
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 from PIL import Image
 
 from . import files
+from .store import default_path
 from .worker import ISOLATION_FAILED, READY
 
 WEAK_SANDBOX_VARIABLE = "DOCCLASSIFY_ALLOW_WEAK_SANDBOX"
 # Nothing else is passed on, so workers never see API keys or other secrets.
-ALLOWED_ENVIRONMENT = ("SYSTEMROOT", "WINDIR") if os.name == "nt" else ("LANG", "LC_ALL", "LD_LIBRARY_PATH")
+ALLOWED_ENVIRONMENT = ("SYSTEMROOT", "WINDIR", "SYSTEMDRIVE") if os.name == "nt" else ("LANG", "LC_ALL", "LD_LIBRARY_PATH")
 COMMAND = (sys.executable, "-I", "-B", "-m", "docclassify.worker")
 MAX_OUTPUT = 32 * 1024 * 1024
 ERROR_CODES = {"too_large", "too_many_pages", "locked", "corrupt", "unsupported", "blank", "blurry"}
@@ -28,6 +32,40 @@ log = logging.getLogger(__name__)
 
 class SandboxError(Exception):
     """The server cannot read files safely. Not the fault of the file."""
+
+
+def isolated(command: tuple[str, ...]) -> tuple[str, ...]:
+    """Wrap a command in bubblewrap: no network, no view of other processes, and a read-only disk that
+    holds only Python and this package. The project folder, with .env and the database, is left out."""
+    bwrap = shutil.which("bwrap")
+    if not bwrap:
+        raise SandboxError("bubblewrap is needed to read files safely. Install it, e.g. apt install bubblewrap")
+    # Only the parts of each Python that hold code: a virtual environment can be the project folder.
+    shared = {f"{prefix}/{part}" for part in ("bin", "lib", "lib64", "pyvenv.cfg")
+              for prefix in ("/usr", sys.prefix, sys.base_prefix, os.path.realpath(sys.base_prefix))}
+    shared = {path for path in shared if os.path.exists(path)} | {str(Path(__file__).resolve().parent)}
+    _refuse_private(shared)
+    arguments = [bwrap, "--unshare-all", "--unshare-user", "--disable-userns", "--die-with-parent",
+                 "--new-session", "--cap-drop", "ALL", "--uid", "65534", "--gid", "65534",
+                 "--ro-bind-try", "/etc/ld.so.cache", "/etc/ld.so.cache"]
+    for path in ("/lib", "/lib64", "/bin"):
+        if os.path.islink(path):
+            arguments += ["--symlink", os.readlink(path), path]
+        else:
+            arguments += ["--ro-bind-try", path, path]
+    for path in sorted(shared):
+        arguments += ["--ro-bind", path, path]
+    arguments += ["--proc", "/proc", "--remount-ro", "/", "--chdir", "/", "--"]
+    return (*arguments, *command)
+
+
+def _refuse_private(shared: set[str]) -> None:
+    """Refuse to start if sharing these paths would show a file reader our secrets or data."""
+    private = [Path.cwd(), Path(".env").resolve(), default_path().resolve(), Path.home()]
+    for path in map(os.path.realpath, shared):
+        if any(secret.is_relative_to(path) for secret in private):
+            raise SandboxError(f"File readers need {path}, but this server's folder, .env or database is inside "
+                               "it. Move them somewhere else, such as /srv.")
 
 
 def _environment() -> dict[str, str]:
@@ -56,7 +94,7 @@ def _parse(output: bytes) -> files.Document:
 class Sandbox:
     """A small pool of pre-started workers. Each reads one file and is then replaced."""
 
-    def __init__(self, workers: int = 2, timeout: float = 10.0, command: tuple[str, ...] = COMMAND,
+    def __init__(self, workers: int = 2, timeout: float = 10.0, command: tuple[str, ...] | None = None,
                  max_output: int = MAX_OUTPUT, start_timeout: float = 20.0):
         if sys.platform != "linux":
             if os.environ.get(WEAK_SANDBOX_VARIABLE) != "1":
@@ -66,7 +104,12 @@ class Sandbox:
         self._size = workers
         self._timeout = timeout  # for reading the file, not for starting the worker
         self._start_timeout = start_timeout
+        if command is None:
+            command = isolated(COMMAND) if sys.platform == "linux" else COMMAND
         self._command = tuple(command)
+        # Linux kills a --die-with-parent worker when the THREAD that started it ends, so one thread
+        # that lives as long as the sandbox starts them all.
+        self._spawner = ThreadPoolExecutor(1, thread_name_prefix="spawn")
         self._max_output = max_output
         self._lock = threading.Lock()
         self._idle: deque[subprocess.Popen] = deque()
@@ -79,10 +122,11 @@ class Sandbox:
 
     def _spawn(self) -> subprocess.Popen:
         try:
-            return subprocess.Popen(self._command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                    stderr=subprocess.DEVNULL,  # tracebacks could quote the file
-                                    env=_environment())
-        except OSError as error:
+            return self._spawner.submit(
+                subprocess.Popen, self._command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,  # tracebacks could quote the file
+                env=_environment()).result()
+        except (OSError, RuntimeError) as error:  # RuntimeError: the sandbox has just been closed
             raise SandboxError("Could not start a file reader") from error
 
     def _take(self) -> subprocess.Popen:
@@ -220,6 +264,7 @@ class Sandbox:
             _discard(process)
         for thread in refills:
             thread.join()
+        self._spawner.shutdown()
 
 
 def _discard(process: subprocess.Popen, threads: list[threading.Thread] = ()) -> None:

@@ -1,9 +1,10 @@
-"""Manage organisations, API keys and document types from the command line."""
+"""Manage organisations, people, API keys and document types from the command line."""
 import argparse
 import sys
 from pathlib import Path
 
-from . import doctypes
+from . import auth, doctypes
+from .accounts import ROLES
 from .store import MODES, Store, default_path
 
 
@@ -23,6 +24,14 @@ def build_parser() -> argparse.ArgumentParser:
     shadow.add_argument("type_key")
     shadow.add_argument("state", choices=("on", "off"))
     commands.add_parser("usage").add_argument("org_id", type=int)
+    invite = commands.add_parser("invite", help="print a link that creates a console account")
+    invite.add_argument("org_id", type=int)
+    invite.add_argument("email")
+    invite.add_argument("--role", choices=ROLES, default="member")
+    commands.add_parser("reset-password", help="print a one-time link").add_argument("email")
+    limit = commands.add_parser("set-plan-limit", help="checks a month")
+    limit.add_argument("org_id", type=int)
+    limit.add_argument("limit", type=int)
     return parser
 
 
@@ -41,6 +50,17 @@ def run(store: Store, args: argparse.Namespace) -> None:
     elif args.command == "shadow":
         store.set_shadow(args.org_id, args.type_key, args.state == "on")
         print(f"Shadow mode for {args.type_key} is {args.state}")
+    elif args.command == "invite":
+        token = store.create_invite(args.org_id, args.email, args.role)
+        print(f"Invite link, works once, for 7 days:\n{auth.base_url()}/invite/{token}")
+    elif args.command == "reset-password":
+        token = store.create_reset(args.email)
+        name, org = store.account(args.email)
+        print(f"This is the account of {name} in {org}. Check that this is who asked: addresses are not verified.")
+        print(f"Reset link, works once, for 24 hours:\n{auth.base_url()}/reset/{token}")
+    elif args.command == "set-plan-limit":
+        store.set_plan_limit(args.org_id, args.limit)
+        print(f"Plan limit for organisation {args.org_id}: {args.limit} checks a month")
     else:
         print(f"{'mode':<6}{'type':<24}{'version':<9}{'result':<22}{'shadow':<8}count")
         for row in store.usage(args.org_id):

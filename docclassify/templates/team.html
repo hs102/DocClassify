@@ -1,0 +1,56 @@
+{% extends "layout.html" %}
+{% block title %}Team{% endblock %}
+{% block content %}
+{% if link %}
+<div role="status">
+  <p><strong>Send this link to the person yourself. No email is sent.</strong> It works once, for 7 days.</p>
+  <p class="actions"><code id="secret" class="secret">{{ link }}</code> <button type="button" class="quiet" data-copy="secret" hidden>Copy</button></p>
+</div>
+{% endif %}
+<form method="post" action="/team/invite" class="line">
+  <input type="hidden" name="csrf" value="{{ session.csrf }}">
+  <div><label for="email">Email address</label><input id="email" name="email" type="email" required></div>
+  <div><label for="role">Role</label><select id="role" name="role"><option value="member">Member</option><option value="owner">Owner</option></select></div>
+  <button>Create invite link</button>
+</form>
+<div class="scroll" tabindex="0" role="region" aria-label="Members">
+<table>
+  <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Role</th><th scope="col">Access</th></tr></thead>
+  <tbody>
+  {% for user in users %}
+  <tr>
+    <th scope="row">{{ user.name }}</th>
+    <td>{{ user.email }}</td>
+    <td>{% if user.disabled_at %}{{ user.role|capitalize }}{% else %}
+      <form method="post" action="/team/{{ user.id }}/role">
+        <input type="hidden" name="csrf" value="{{ session.csrf }}">
+        <label class="vh" for="role-{{ user.id }}">Role of {{ user.name }}</label>
+        <select id="role-{{ user.id }}" name="role">{% for role in ("member", "owner") %}<option value="{{ role }}"{% if role == user.role %} selected{% endif %}>{{ role|capitalize }}</option>{% endfor %}</select>
+        <button class="plain">Change</button>
+      </form>{% endif %}</td>
+    <td>{% if user.disabled_at %}<form method="post" action="/team/{{ user.id }}/enable">
+      <input type="hidden" name="csrf" value="{{ session.csrf }}">
+      <span class="dim">Disabled</span> <button class="plain">Enable<span class="vh"> {{ user.name }}</span></button></form>{% else %}<a href="/team/{{ user.id }}/disable">Disable<span class="vh"> {{ user.name }}</span></a>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="dim text">Members can edit, test and publish document types and see usage. Owners can also manage people, API keys and the monthly limit.</p>
+{% if invites %}
+<h2>Waiting to join</h2>
+<div class="scroll" tabindex="0" role="region" aria-label="Invites">
+<table>
+  <thead><tr><th scope="col">Email</th><th scope="col">Role</th><th scope="col">Expires (UTC)</th><th scope="col"><span class="vh">Cancel</span></th></tr></thead>
+  <tbody>
+  {% for invite in invites %}
+  <tr><th scope="row">{{ invite.email }}</th><td>{{ invite.role|capitalize }}</td><td>{{ invite.expires_at|when }}</td>
+    <td><form method="post" action="/team/invites/{{ invite.id }}/cancel">
+      <input type="hidden" name="csrf" value="{{ session.csrf }}">
+      <button class="plain">Cancel<span class="vh"> invite for {{ invite.email }}</span></button></form></td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,10 @@
+{% extends "layout.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<p class="text">{{ message }}</p>
+<form method="post" class="actions">
+  <input type="hidden" name="csrf" value="{{ session.csrf }}">
+  <button class="danger">{{ button }}</button>
+  <a href="{{ back }}">Cancel</a>
+</form>
+{% endblock %}

@@ -1,0 +1,39 @@
+# What each document type must have (accept) and must not be (reject).
+# Every rule becomes one yes/no question to the model.
+
+[salary_slip]
+name = "salary slip"
+accept = [
+  "The document is a payslip: a record of pay an employer has issued to an employee for a specific pay period.",
+  "It shows a net pay or take-home amount for that period.",
+]
+reject = ["The document is a job offer, contract, tax certificate or letter rather than a payslip."]
+
+[bank_statement]
+name = "bank statement"
+accept = [
+  "The document is a statement for a bank account, issued by a bank.",
+  "It lists individual account transactions with dates and amounts.",
+]
+reject = ["The document is a credit card statement, a letter from a bank, or a single payment receipt."]
+
+[utility_bill]
+name = "utility bill"
+accept = [
+  "The document is a bill for electricity, water or gas supplied to a property.",
+  "It shows the customer's service address.",
+]
+reject = ["The document is a shop receipt, a tax notice or a phone bill."]
+
+[passport]
+name = "passport"
+accept = ["The document is the photo page of a passport."]
+reject = ["The document is a national identity card, a driving licence or a visa."]
+
+[employment_letter]
+name = "employment letter"
+accept = [
+  "The document is a letter from an employer confirming that a named person currently works there.",
+  "It states the person's job title.",
+]
+reject = ["The document is a job offer, a resignation letter or a payslip."]

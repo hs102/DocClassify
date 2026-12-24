@@ -390,3 +390,9 @@ def test_one_customer_cannot_hold_up_another(world, shadow):
 def test_failed_requests_give_their_slot_back(world):
     for _ in range(api.MAX_CHECKS_PER_ORG + 2):
         assert error_of(world.check(expected="nope")) == (404, "unknown_document_type")
+
+
+@pytest.mark.parametrize("path", ["/docs", "/redoc", "/docs/oauth2-redirect"])
+def test_no_pages_with_scripts_from_other_sites(world, path):
+    response = world.http.get(path)
+    assert response.status_code == 404 and "content-security-policy" in response.headers

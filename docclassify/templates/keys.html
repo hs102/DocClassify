@@ -1,0 +1,38 @@
+{% extends "layout.html" %}
+{% block title %}API keys{% endblock %}
+{% block content %}
+{% if new_key %}
+<div role="status">
+  <p><strong>Copy this key now. It is shown only once.</strong></p>
+  <p class="actions"><code id="secret" class="secret">{{ new_key }}</code> <button type="button" class="quiet" data-copy="secret" hidden>Copy</button></p>
+</div>
+{% endif %}
+<form method="post" action="/keys" class="line">
+  <input type="hidden" name="csrf" value="{{ session.csrf }}">
+  <div><label for="name">Name (optional)</label><input id="name" name="name" maxlength="60"></div>
+  <div><label for="mode">Mode</label><select id="mode" name="mode"><option value="test">Test</option><option value="live">Live</option></select></div>
+  <button>Create key</button>
+</form>
+{% if keys %}
+<div class="scroll" tabindex="0" role="region" aria-label="API keys">
+<table>
+  <thead><tr><th scope="col">Name</th><th scope="col">Starts with</th><th scope="col">Mode</th><th scope="col" class="opt">Created (UTC)</th><th scope="col">Last used (UTC)</th><th scope="col">Status</th><th scope="col"><span class="vh">Revoke</span></th></tr></thead>
+  <tbody>
+  {% for key in keys %}
+  <tr>
+    <th scope="row">{{ key.name or "Unnamed" }}</th>
+    <td><code>{{ key.prefix }}</code></td>
+    <td>{{ key.mode|capitalize }}</td>
+    <td class="opt">{{ key.created_at|when }}</td>
+    <td>{{ key.last_used_at|when }}</td>
+    <td>{% if key.revoked_at %}<span class="dim">Revoked</span>{% else %}Active{% endif %}</td>
+    <td>{% if not key.revoked_at %}<a href="/keys/{{ key.id }}/revoke">Revoke<span class="vh"> {{ key.name or key.prefix }}</span></a>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<p class="dim">No keys yet. Start with a test key.</p>
+{% endif %}
+{% endblock %}

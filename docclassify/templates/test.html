@@ -1,0 +1,42 @@
+{% extends "layout.html" %}
+{% block title %}Test {{ name }}{% endblock %}
+{% block heading %}<a class="crumb" href="/types">Document types</a> <span class="crumb">/</span> {{ name|cap }}{% endblock %}
+{% block tabs %}{% set tab = "test" %}{% include "_tabs.html" %}{% endblock %}
+{% block content %}
+<div class="two">
+<form id="test" class="col" data-url="/types/{{ key }}/test" data-csrf="{{ session.csrf }}">
+  <noscript><p class="warn">Testing needs JavaScript. Turn it on and reload this page.</p></noscript>
+  <div>
+    <label for="files">Sample files</label>
+    <p class="dim">PDF, JPG or PNG, 10 MB at most each. Include some that should not match.</p>
+    <input id="files" type="file" multiple accept=".pdf,.jpg,.jpeg,.png">
+  </div>
+  <div id="all" class="actions" hidden>
+    <button type="button" class="quiet" data-all="match">All should match</button>
+    <button type="button" class="quiet" data-all="other">None should match</button>
+  </div>
+  <div id="chosen"></div>
+  <div class="actions"><button id="run" disabled>Run test</button><progress id="meter" value="0" max="1" aria-label="Files checked" hidden></progress><span id="progress" role="status" aria-live="polite"></span></div>
+</form>
+<section>
+  <h2>About this test</h2>
+  <p class="dim">Files are checked against {{ "your draft" if draft else "published version %d"|format(published.version) }}. They are not kept, and each one counts towards the monthly limit. A match means the type matches, not that the document is genuine.</p>
+</section>
+</div>
+<section id="results" hidden>
+  <h2>Results</h2>
+  <dl class="figures">
+    <div><dt>Good documents wrongly flagged</dt><dd data-count="flagged">0</dd></div>
+    <div><dt>Wrong documents accepted</dt><dd data-count="accepted">0</dd></div>
+    <div><dt>Sent to review</dt><dd data-count="review">0</dd></div>
+    <div><dt>Not checked</dt><dd data-count="unchecked">0</dd></div>
+    <div><dt>As expected</dt><dd data-count="ok">0</dd></div>
+  </dl>
+  <div class="scroll" tabindex="0" role="region" aria-label="Test results">
+  <table class="results">
+    <thead><tr><th scope="col">File</th><th scope="col">You said</th><th scope="col">Result</th><th scope="col">Why</th></tr></thead>
+    <tbody></tbody>
+  </table>
+  </div>
+</section>
+{% endblock %}

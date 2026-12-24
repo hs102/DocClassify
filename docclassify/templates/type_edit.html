@@ -1,0 +1,106 @@
+{% extends "layout.html" %}
+{% block title %}{{ "New document type" if new else name }}{% endblock %}
+{% block heading %}<a class="crumb" href="/types">Document types</a> <span class="crumb">/</span> {{ "New" if new else name|cap }}{% endblock %}
+{% block acts %}
+<button form="editor" name="action" value="save" class="quiet">Save draft</button>
+<button form="editor" name="action" value="publish">Review and publish</button>
+{% endblock %}
+{% block tabs %}{% if not new %}{% set tab = "rules" %}{% include "_tabs.html" %}{% endif %}{% endblock %}
+{% block content %}
+<div class="two">
+<form id="editor" method="post" action="/types/{{ 'new' if new else key }}">
+  <input type="hidden" name="csrf" value="{{ session.csrf }}">
+  <div class="names">
+    <div>
+      <label for="name">Name</label>
+      <input id="name" name="name" maxlength="{{ max_name }}" required value="{{ name }}">
+    </div>
+    {% if new %}
+    <div>
+      <label for="key">Key</label>
+      <input id="key" name="key" maxlength="64" pattern="[a-z0-9_]*" value="{{ key }}" aria-describedby="key-hint" data-suggest="name">
+      <p id="key-hint" class="dim">Your portal sends this to the API. It cannot be changed later.</p>
+    </div>
+    {% endif %}
+  </div>
+  {% for field, heading, rules in groups %}
+  <fieldset data-rules="{{ heading }}">
+    <legend>{{ heading }}</legend>
+    <p class="dim">{{ "Every one of these has to be true for a match." if field == "accept" else "If any of these is true, it is not a match. Optional." }}</p>
+    <div class="rows">
+      {% for rule in rules %}
+      <div class="rule">
+        <label class="vh" for="{{ field }}-{{ loop.index }}">{{ heading }}, rule {{ loop.index }}</label>
+        <textarea id="{{ field }}-{{ loop.index }}" name="{{ field }}" rows="1" maxlength="{{ max_rule }}" placeholder="{{ 'Something that can be seen in every good document' if field == 'accept' else 'Something that shows it is the wrong document' }}">{{ rule }}</textarea>
+        <button type="button" class="plain remove" hidden>Remove</button>
+      </div>
+      {% endfor %}
+    </div>
+    <button type="button" class="plain add" hidden>Add a rule</button>
+  </fieldset>
+  {% endfor %}
+</form>
+<div class="col">
+  {% if new %}
+  <section>
+    <h2>Start from a template</h2>
+    <ul class="todo">{% for template in templates.values() %}<li><a href="/types/new?template={{ template.key }}">{{ template.name|capitalize }}</a></li>{% endfor %}</ul>
+  </section>
+  {% else %}
+  <section>
+    <h2>Status</h2>
+    <dl class="facts">
+      <dt>Key</dt><dd><code>{{ key }}</code></dd>
+      <dt>In use</dt><dd>{{ "Version %d"|format(published.version) if published else "Not published" }}</dd>
+      <dt>Draft</dt><dd>{{ "Unpublished changes" if draft else "None" }}</dd>
+    </dl>
+    {% if draft %}
+    <form method="post" action="/types/{{ key }}/discard">
+      <input type="hidden" name="csrf" value="{{ session.csrf }}">
+      <button class="danger">Discard draft</button>
+      <p class="dim">{{ "Goes back to the version in use." if published else "This type was never published, so it will be removed." }}</p>
+    </form>
+    {% endif %}
+  </section>
+  {% endif %}
+  <section>
+    <h2>Writing good rules</h2>
+    <p class="dim">Describe what can be seen in the document, not the person it belongs to. Test the rules with files that look similar but should not match.</p>
+  </section>
+  {% if published %}
+  <section>
+    <h2>Shadow mode: {{ "on" if published.shadow else "off" }}</h2>
+    <p class="dim">Checks are recorded in your usage, but your users see no result.</p>
+    <form method="post" action="/types/{{ key }}/shadow">
+      <input type="hidden" name="csrf" value="{{ session.csrf }}">
+      <input type="hidden" name="state" value="{{ 'off' if published.shadow else 'on' }}">
+      <button class="quiet">Turn {{ "off" if published.shadow else "on" }}</button>
+    </form>
+  </section>
+  <section>
+    <h2>Versions</h2>
+    <ul class="versions">
+      {% for version, at, definition in versions %}
+      <li>
+        <details>
+          <summary>Version {{ version }}{% if version == published.version %}, in use{% endif %} <span class="dim">{{ at|when }}</span></summary>
+          <p>{{ definition.name }}</p>
+          <p class="dim">Must be true</p>
+          <ul>{% for rule in definition.accept %}<li>{{ rule }}</li>{% endfor %}</ul>
+          {% if definition.reject %}<p class="dim">Must not be true</p>
+          <ul>{% for rule in definition.reject %}<li>{{ rule }}</li>{% endfor %}</ul>{% endif %}
+          <form method="post" action="/types/{{ key }}/restore">
+            <input type="hidden" name="csrf" value="{{ session.csrf }}">
+            <input type="hidden" name="version" value="{{ version }}">
+            <button class="quiet">Restore as draft</button>
+          </form>
+          {% if draft %}<p class="dim">This replaces your current draft.</p>{% endif %}
+        </details>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+</div>
+</div>
+{% endblock %}

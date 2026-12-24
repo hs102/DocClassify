@@ -1,0 +1,54 @@
+{% extends "layout.html" %}
+{% import "_parts.html" as parts %}
+{% block title %}Overview{% endblock %}
+{% block acts %}<span class="dim">{{ month|month }} (UTC)</span>{% endblock %}
+{% block content %}
+{% if new %}
+<section>
+  <h2>Get started</h2>
+  <ol class="todo">
+    <li><a href="/types/new">Create a document type</a>{% if has_type %} <b class="good">Done</b>{% endif %}<span>Say in plain words what makes a payslip a payslip.</span></li>
+    <li>{% if types %}<a href="/types/{{ types[0].key }}/test">Test it with sample files</a>{% else %}Test it with sample files{% endif %}{% if tested %} <b class="good">Done</b>{% endif %}<span>See what it gets wrong before your users do.</span></li>
+    <li>{% if session.role == "owner" %}<a href="/keys">Create an API key</a>{% else %}Ask an owner to create an API key{% endif %}{% if has_key %} <b class="good">Done</b>{% endif %}<span>Your portal uses it to send uploads here.</span></li>
+  </ol>
+</section>
+{% endif %}
+<dl class="figures">
+  <div><dt>Checks</dt><dd>{{ total|n }}</dd></div>
+  {% for name, label in parts.verdicts %}
+  <div><dt><span class="key {{ name }}"></span>{{ label }}</dt><dd>{{ split[name]|n }} <small>{{ parts.share(split[name], total) }}</small></dd></div>
+  {% endfor %}
+</dl>
+<div class="two">
+  <section>
+    <div class="headline"><h2>Checks per day</h2>{{ parts.legend() }}</div>
+    {{ parts.chart(daily, highest, month) }}
+  </section>
+  <section>
+    <h2>Needs attention</h2>
+    {% if attention %}
+    <ul class="todo">{% for link, name, reason in attention %}<li><a href="{{ link }}">{{ name|cap }}</a><span>{{ reason }}</span></li>{% endfor %}</ul>
+    {% else %}<p class="dim">Nothing right now.</p>{% endif %}
+  </section>
+</div>
+{% if types %}
+<section>
+  <h2>Results by document type</h2>
+  <div class="scroll" tabindex="0" role="region" aria-label="Results by document type">
+  <table>
+    <thead><tr><th scope="col">Document type</th><th scope="col" class="num">Checks</th>{% for _, label in parts.verdicts %}<th scope="col" class="num">{{ label }}</th>{% endfor %}<th scope="col" class="opt"><span class="vh">Split</span></th></tr></thead>
+    <tbody>
+    {% for type in types %}
+    <tr>
+      <th scope="row"><a href="/types/{{ type.key }}">{{ type.name|cap }}</a></th>
+      <td class="num{{ '' if type.total else ' zero' }}">{{ type.total|n }}</td>
+      {% for name, _ in parts.verdicts %}<td class="num{{ '' if type.counts[name] else ' zero' }}">{{ parts.share(type.counts[name], type.total) or "-" }}</td>{% endfor %}
+      <td class="mix opt">{{ parts.mix(type.counts, type.total) }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

@@ -77,9 +77,9 @@ Use made-up or properly cleared documents until the provider terms are settled. 
 - [x] Endpoint that takes an expected type and a file, and returns a verdict and reason
 - [x] Separate test and live API keys
 - [x] File type, size and page limits
-- [ ] Isolated file processing with no network access. The separate process, time limit and clean environment work. **Still needed before any real document is processed:**
-  - [ ] Test the network and disk block on Linux, including Ubuntu 24.04 and Docker, which may refuse it by default
-  - [ ] Harden it: drop all privileges, limit processes, and stop leftover child processes (or use a ready-made sandbox such as bubblewrap)
+- [x] Isolated file processing with no network access, using bubblewrap on Linux. Tested on Ubuntu 24.04 (WSL) with simulated hijacked workers
+  - [ ] Test it on the real server before launch: standard Ubuntu 24.04 servers and Docker can block bubblewrap by default. If so, the API refuses to start
+  - [ ] Later: limit which system calls a worker can make (seccomp)
 - [x] Quality check for blank, blurry and locked files before any model call
 - [x] Versioned document type definitions
 - [x] Shadow mode that logs verdicts without affecting users
@@ -89,11 +89,13 @@ Use made-up or properly cleared documents until the provider terms are settled. 
 
 ## Phase 2: Customer console
 
-- [ ] Sign-in and teams
-- [ ] Document type editor with accept and reject rules
-- [ ] Test screen for sample files, showing what gets wrongly flagged
-- [ ] API key management
-- [ ] Usage dashboard with alerts and a hard spending cap
+- [ ] Sign-in and teams. Email and password, invite links, owner and member roles work. **Still to do:**
+  - [ ] Google and Microsoft sign-in (needs credentials from the project owner)
+  - [ ] Send invites and password resets by email. Until then an owner can claim any address, so check who asks for a reset
+- [x] Document type editor with accept and reject rules
+- [x] Test screen for sample files, showing what gets wrongly flagged
+- [x] API key management
+- [x] Usage dashboard with alerts and a hard spending cap (the cap counts checks; alerts are console banners, not emails)
 
 **Done when** a customer can set up and publish a document type without our help.
 

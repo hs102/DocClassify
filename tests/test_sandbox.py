@@ -218,37 +218,154 @@ def test_close_leaves_no_processes(make, tmp_path):
         box.read(b"x")
 
 
+PROJECT = Path(__file__).parent.parent
+ATTACK = """
+import json, os, signal, socket, sys
+sys.stdin.buffer.read()
+won = []
+def attempt(name, action):
+    try:
+        action()
+        won.append(name)
+    except (OSError, ImportError, AttributeError):
+        pass
+def unshare():
+    import ctypes
+    if ctypes.CDLL(None, use_errno=True).unshare(0x10000000):
+        raise OSError
+%s
+print(json.dumps({"text": "won: " + ",".join(won)}))
+"""
+
+
+def attack(make, code):
+    """Run hostile code where a hijacked file reader would run, and say what it managed."""
+    return make(command=sandbox.isolated(script(ATTACK % code))).read(b"x").text
+
+
 @linux_only
-def test_worker_cannot_reach_the_network_or_read_files(make, tmp_path):
-    secret = tmp_path / "secret"
-    secret.write_text("key")
+def test_hijacked_worker_cannot_reach_the_network(make):
     with socket.create_server(("127.0.0.1", 0)) as listener:
         port = listener.getsockname()[1]
         socket.create_connection(("127.0.0.1", port), timeout=2).close()  # reachable from outside
-        code = f"""
-import json, socket, sys
-from docclassify import worker
-worker._warm_up()
-worker._isolate()
-sys.stdin.buffer.read()
-found = []
-try:
-    socket.create_connection(("127.0.0.1", {port}), timeout=2)
-    found.append("network")
-except OSError:
-    pass
-try:
-    open({str(secret)!r}).read()
-    found.append("file")
-except OSError:
-    pass
-print(json.dumps({{"text": "reached: " + ",".join(found)}}))
-"""
-        assert make(command=script(code)).read(b"x").text == "reached: "
+        assert attack(make, f"""
+attempt("local", lambda: socket.create_connection(("127.0.0.1", {port}), timeout=2))
+attempt("internet", lambda: socket.create_connection(("1.1.1.1", 443), timeout=2))
+""") == "won: "
 
 
 @linux_only
-def test_isolation_failure_fails_closed(make):
-    box = make(command=unready("from docclassify import worker; worker.CLONE_NEWNET = 1; worker.main()"))
-    with pytest.raises(SandboxError):
-        box.read((SAMPLES / "slip_a.pdf").read_bytes())
+def test_hijacked_worker_cannot_see_or_change_the_disk(make, tmp_path):
+    secret = tmp_path / "secret"
+    secret.write_text("key")
+    hidden = [str(secret), "/etc/passwd", str(PROJECT / "README.md"), str(PROJECT / "doctypes.toml"),
+              str(PROJECT / ".env"), str(PROJECT / "data")]
+    package = Path(sandbox.__file__).parent
+    writable = ["/x", "/tmp/x", "/proc/x", str(package / "x.py"), str(PROJECT / "x"), sys.prefix + "/x"]
+    assert attack(make, f"""
+for path in {hidden!r}:
+    attempt("read " + path, lambda: os.stat(path))
+for path in {writable!r}:
+    attempt("write " + path, lambda: open(path, "w"))
+attempt("change", lambda: os.chmod({str(package / "worker.py")!r}, 0o777))
+""") == "won: "
+
+
+@linux_only
+def test_hijacked_worker_cannot_touch_other_processes_or_gain_rights(make):
+    assert attack(make, f"""
+attempt("signal server", lambda: os.kill({os.getpid()}, 0))
+attempt("new namespace", unshare)
+attempt("chroot", lambda: os.chroot("/usr"))
+attempt("become root", lambda: os.setuid(0))
+if len([p for p in os.listdir("/proc") if p.isdigit()]) > 2: won.append("sees processes")
+""") == "won: "
+
+
+@linux_only
+def test_children_of_a_hijacked_worker_die_with_it(make):
+    marker = f"escaped-{os.getpid()}-{time.monotonic_ns()}"
+    box = make(workers=1, timeout=2, command=sandbox.isolated(script(
+        "import os,subprocess,time\n"
+        "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)', "
+        f"{marker!r}], start_new_session=True)\ntime.sleep(60)")))
+
+    def running():
+        found = 0
+        for path in Path("/proc").glob("[0-9]*/cmdline"):
+            try:
+                found += path.read_bytes().rstrip(b"\0").endswith(marker.encode())
+            except OSError:
+                pass
+        return found
+
+    reading = threading.Thread(target=code_of, args=(box,))
+    reading.start()
+    wait_until(running)  # the child really started
+    reading.join()
+    box.close()
+    wait_until(lambda: not running())
+
+
+@linux_only
+def test_worker_limits(make):
+    assert attack(make, """
+from docclassify import worker
+worker._verify_isolation()
+worker._limit_resources()
+attempt("fork", os.fork)
+try:
+    bytes(2 * 1024 ** 3)
+    won.append("memory")
+except MemoryError:
+    pass
+""") == "won: "
+
+
+@linux_only
+def test_worker_refuses_files_unless_isolated(make):
+    with pytest.raises(SandboxError):  # started without bubblewrap
+        make(command=sandbox.COMMAND).check()
+    weakened = [a for a in sandbox.isolated(sandbox.COMMAND) if a != "--unshare-all"]
+    with pytest.raises(SandboxError):  # started with the server's network
+        make(command=tuple(weakened)).check()
+
+
+@linux_only
+def test_no_bubblewrap_means_no_service(monkeypatch):
+    monkeypatch.setattr(sandbox.shutil, "which", lambda name: None)
+    with pytest.raises(SandboxError, match="bubblewrap"):
+        Sandbox()
+
+
+@linux_only
+@pytest.mark.parametrize("secret", ["cwd", "database"])
+def test_refuses_to_share_our_own_data(monkeypatch, tmp_path, secret):
+    monkeypatch.setattr(sandbox.sys, "prefix", str(tmp_path))
+    (tmp_path / "lib" / "app").mkdir(parents=True)
+    if secret == "cwd":
+        monkeypatch.chdir(tmp_path / "lib" / "app")
+    else:
+        monkeypatch.setenv("DOCCLASSIFY_DB", str(tmp_path / "lib" / "app" / "d.db"))
+    with pytest.raises(SandboxError, match="Move them"):
+        Sandbox()
+
+
+@linux_only
+def test_virtual_environment_in_the_project_folder_shares_only_code(make, monkeypatch, tmp_path):
+    (tmp_path / "lib").mkdir()
+    (tmp_path / ".env").write_text("key")
+    monkeypatch.setattr(sandbox.sys, "prefix", str(tmp_path))
+    monkeypatch.setattr(sandbox.sys, "executable", os.path.realpath(sys.executable))  # not in this environment
+    assert str(tmp_path / "lib") in sandbox.isolated(("x",))
+    assert attack(make, f'attempt("env", lambda: open({str(tmp_path / ".env")!r}))') == "won: "
+
+
+@linux_only
+def test_worker_refuses_extra_mounts(make):
+    good = sandbox.isolated(sandbox.COMMAND)
+    make(command=good).check()
+    at = good.index("--proc")
+    for extra in (["--ro-bind", str(Path.home()), str(Path.home())], ["--tmpfs", "/tmp"]):
+        with pytest.raises(SandboxError):
+            make(command=(*good[:at], *extra, *good[at:])).check()

@@ -1,0 +1,25 @@
+{% extends "layout.html" %}
+{% block title %}Publish {{ draft.name }}{% endblock %}
+{% block heading %}<a class="crumb" href="/types/{{ key }}">{{ draft.name|cap }}</a> <span class="crumb">/</span> Publish{% endblock %}
+{% block content %}
+<p class="text">{% if published %}This replaces version {{ published.version }} with version {{ published.version + 1 }}.{% else %}This publishes the first version.{% endif %}
+  Your API uses it at once{% if published and published.shadow %}, still in shadow mode{% endif %}.</p>
+{% if old and old.name != draft.name %}<p>Name changes from "{{ old.name }}" to "{{ draft.name }}".</p>{% endif %}
+{% for heading, added, removed in changes %}
+<section class="text">
+<h2>{{ heading }}</h2>
+{% if not added and not removed %}<p class="dim">No changes.</p>{% else %}
+<ul class="changes">
+  {% for rule in added %}<li><strong class="good">Added:</strong> {{ rule }}</li>{% endfor %}
+  {% for rule in removed %}<li><strong class="bad">Removed:</strong> {{ rule }}</li>{% endfor %}
+</ul>
+{% endif %}
+</section>
+{% endfor %}
+<form method="post" class="actions">
+  <input type="hidden" name="csrf" value="{{ session.csrf }}">
+  <input type="hidden" name="definition" value="{{ digest }}">
+  <button>Publish</button>
+  <a href="/types/{{ key }}">Back to editing</a>
+</form>
+{% endblock %}

@@ -1,0 +1,24 @@
+<tr data-outcome="{{ mark }}">
+  <th scope="row" data-file></th>
+  <td>{{ "Should match" if expected == "match" else "Should not match" }}</td>
+  <td>
+    {% if result == "match" %}<strong class="good">Match</strong>
+    {% elif result == "no_match" %}<strong class="bad">No match</strong>
+    {% elif result == "needs_review" %}<strong class="warn">Needs review</strong>
+    {% else %}<strong>{{ result }}</strong>{% endif %}
+    {% if mark in ("flagged", "accepted") %}<span class="wrong">Wrong</span>{% endif %}
+  </td>
+  <td class="wrap">
+    {% if rules %}
+    <details{% if mark != "ok" %} open{% endif %}>
+    <summary>Uploader sees: {{ message }}</summary>
+    <ul class="answers">
+      {% for heading, rule, words, number in rules %}
+      <li><span><span class="dim">{{ heading }}:</span> {{ rule }}</span> <span>{{ words }} ({{ number }})</span></li>
+      {% endfor %}
+      <li><span class="dim">What the model thinks it is</span> <span>{{ kind|capitalize }}</span></li>
+    </ul>
+    </details>
+    {% else %}Uploader sees: {{ message }}{% endif %}
+  </td>
+</tr>

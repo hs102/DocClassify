@@ -1,0 +1,22 @@
+{# Verdicts keep one order everywhere: match, needs review, no match, not checked. #}
+{% set verdicts = [("match", "Match"), ("needs_review", "Needs review"), ("no_match", "No match"), ("error", "Not checked")] %}
+{% macro share(part, whole) %}{{ "%.0f%%"|format(100 * part / whole) if whole else "" }}{% endmacro %}
+{% macro mix(counts, total) %}
+<svg class="bar" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true">
+{% if total %}{% set at = namespace(x=0) %}{% for name, _ in verdicts if counts[name] %}{% set width = 100 * counts[name] / total %}<rect class="{{ name }}" x="{{ at.x|round(2) }}" width="{{ [width - (0 if at.x + width > 99.9 else 0.8), 0.4]|max|round(2) }}" height="8"/>{% set at.x = at.x + width %}{% endfor %}{% endif %}
+</svg>
+{% endmacro %}
+{% macro legend() %}<ul class="legend">{% for name, label in verdicts %}<li><span class="key {{ name }}"></span>{{ label }}</li>{% endfor %}</ul>{% endmacro %}
+{% macro chart(daily, highest, month) %}
+<div class="chart">
+  <span class="peak">{{ highest|n }}</span>
+  <svg viewBox="0 0 {{ daily|length * 20 }} 130" preserveAspectRatio="none" role="img" aria-label="Checks per day in {{ month }}, by result. The busiest day had {{ daily|map(attribute='total')|max }}.">
+  {% for day in daily %}
+    <g><title>{{ month }}-{{ "%02d"|format(day.day) }}: {{ day.total|n }} checks{% for name, label in verdicts if day.counts[name] %}, {{ day.counts[name]|n }} {{ label|lower }}{% endfor %}</title>
+    <rect class="slot" x="{{ loop.index0 * 20 }}" width="20" height="130"/>
+    {% set at = namespace(y=130) %}{% for name, _ in verdicts if day.counts[name] %}{% set height = 128 * day.counts[name] / highest %}{% set at.y = at.y - height %}<rect class="{{ name }}" x="{{ loop.index0 * 0 + (day.day - 1) * 20 + 3 }}" y="{{ at.y|round(2) }}" width="14" height="{{ [height - 1, 0.6]|max|round(2) }}"/>{% endfor %}</g>
+  {% endfor %}
+  </svg>
+  <div class="axis" aria-hidden="true"><span>1</span><span>{{ (daily|length + 1) // 2 }}</span><span>{{ daily|length }}</span></div>
+</div>
+{% endmacro %}
