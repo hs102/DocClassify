@@ -20,7 +20,8 @@ from .checks import ApiError, Checker, check_length
 FORM_SECONDS = 30
 UPLOAD_SECONDS = 120  # files are several MB and phones are slow
 MAX_FORM_BYTES = 256 * 1024  # 40 rules of 500 characters, percent-encoded
-CONSOLE_PATHS = {"", "login", "logout", "invite", "reset", "types", "keys", "usage", "usage.csv", "team", "static"}
+CONSOLE_PATHS = {"", "login", "logout", "invite", "reset", "types", "keys", "usage", "usage.csv", "team", "static",
+                 "sso", "account", "docs"}
 NOT_CONSOLE = {"v1", "health", "openapi.json", "widget.js"}
 HEADERS = [
     (b"content-security-policy", b"default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; "
@@ -31,6 +32,7 @@ HEADERS = [
 ]
 TITLES = {403: "Not allowed", 404: "Page not found", 500: "Something went wrong"}
 _SECRET_PATH = re.compile(r"^/(invite|reset)/.+")
+_SSO_QUERY = re.compile(r"^(/sso/[^?]*\?).*")  # the callback's holds the code
 
 templates = Environment(loader=PackageLoader("docclassify"), autoescape=True, trim_blocks=True,
                         lstrip_blocks=True)
@@ -78,12 +80,13 @@ class SecurityHeaders:
 
 
 class _HideTokens(logging.Filter):
-    """Invite and reset links carry their token in the path, which the server would log."""
+    """Invite and reset links carry their token in the path, and a sign-in callback its code in the query. The
+    server would log both."""
 
     def filter(self, record):
         if isinstance(record.args, tuple) and len(record.args) == 5:
             args = list(record.args)
-            args[2] = _SECRET_PATH.sub(r"/\1/[hidden]", str(args[2]))
+            args[2] = _SSO_QUERY.sub(r"\1[hidden]", _SECRET_PATH.sub(r"/\1/[hidden]", str(args[2])))
             record.args = tuple(args)
         return True
 
@@ -113,13 +116,29 @@ class Page:
 
 
 class Web:
-    def __init__(self, checker: Checker, base_url: str):
+    def __init__(self, checker: Checker, base_url: str, providers: dict | None = None):
         self.checker, self.store, self.base_url = checker, checker.store, base_url.rstrip("/")
+        self.providers = providers or {}  # for signing in with Google or Microsoft
         parts = urlsplit(self.base_url)
         self.origin = f"{parts.scheme}://{parts.netloc}"
         self.secure_cookie = not (parts.scheme == "http" and parts.hostname in ("localhost", "127.0.0.1", "::1"))
         # Browsers accept a __Host- cookie only from this exact host, so a sibling site cannot plant one.
         self.cookie = "__Host-session" if self.secure_cookie else "session"
+        self.flow_cookie = "__Host-sso" if self.secure_cookie else "sso"
+
+    def cookie_from(self, request: Request, name: str) -> str:
+        """Our cookie by its exact name. Starlette trims more than browsers do, so a sibling site could pass off
+        its "\\xa0__Host-session" as ours, although the browser refuses it a real __Host- cookie."""
+        found = []
+        for header in request.headers.getlist("cookie"):
+            for pair in header.split(";"):
+                key, _, value = pair.strip(" \t").partition("=")
+                if key == name:
+                    found.append(value)
+        return found[0] if len(found) == 1 else ""
+
+    def token(self, page: Page) -> str:
+        return self.cookie_from(page.request, self.cookie)
 
     def render(self, template: str, page: Page | None = None, status: int = 200, **values) -> HTMLResponse:
         session = page.session if page else None
@@ -128,14 +147,15 @@ class Web:
             values |= {"used": used, "limit": limit,
                        "alert": "full" if used >= limit else "near" if used >= 0.8 * limit else None,
                        "section": _first(page.request.url.path)}
-        html = templates.get_template(template).render(session=session, **values)
+        html = templates.get_template(template).render(session=session, providers=list(self.providers.values()),
+                                                       **values)
         return HTMLResponse(html, status)
 
     def redirect(self, path: str) -> RedirectResponse:
         return RedirectResponse(path, 303)
 
     def sign_in(self, page: Page, token: str, path: str = "/") -> Response:
-        if old := page.request.cookies.get(self.cookie):
+        if old := self.token(page):
             self.store.delete_session(old)
         response = self.redirect(path)
         response.set_cookie(self.cookie, token, max_age=SESSION_DAYS * 86400, path="/", secure=self.secure_cookie,
@@ -143,7 +163,7 @@ class Web:
         return response
 
     def sign_out(self, page: Page) -> Response:
-        self.store.delete_session(page.request.cookies.get(self.cookie, ""))
+        self.store.delete_session(self.token(page))
         return self.forget(self.redirect("/login"))
 
     def forget(self, response: Response) -> Response:
@@ -163,7 +183,7 @@ class Web:
     async def check_access(self, page: Page) -> None:
         """Call once a body has arrived. It can be sent slowly on purpose, and someone disabled, demoted or
         signed out meanwhile must not finish what they started."""
-        now = await run_in_threadpool(self.store.session, page.request.cookies.get(self.cookie))
+        now = await run_in_threadpool(self.store.session, self.token(page))
         if now != page.session:
             raise ApiError(403, "access_changed", "Your access has changed. Reload the page.")
 
@@ -177,7 +197,7 @@ class Web:
         async def endpoint(request: Request):
             session = None
             if not public:
-                token = request.cookies.get(self.cookie)
+                token = self.cookie_from(request, self.cookie)
                 session = await run_in_threadpool(self.store.session, token) if token else None
                 if not session:
                     if upload:

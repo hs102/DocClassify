@@ -11,6 +11,7 @@ ROLES = ("owner", "member")
 SESSION_DAYS = 7
 INVITE_DAYS = 7
 RESET_HOURS = 24
+CONNECT_MINUTES = 10  # to get to a provider and back; also how fresh a sign-in is without a password
 
 
 class LastOwner(ValueError):
@@ -95,17 +96,28 @@ class Accounts:
     def accept_invite(self, token: str, name: str, password_hash: str) -> int:
         """Create the account and use up the invite, together. Return the user's id."""
         with self._write() as db:
-            row = db.execute("SELECT id, org_id, email, role FROM invites WHERE hash = ? AND used_at IS NULL "
-                             "AND expires_at > ?", (_digest(token), _time())).fetchone()
-            if not row:
-                raise ValueError("This link is no longer valid")
-            invite_id, org_id, email, role = row
-            if db.execute("SELECT 1 FROM users WHERE email = ?", (email,)).fetchone():
-                raise ValueError("This email address already has an account")
-            db.execute("UPDATE invites SET used_at = ? WHERE id = ?", (_time(), invite_id))
-            return db.execute("INSERT INTO users (org_id, email, name, password_hash, role, created_at) "
-                              "VALUES (?, ?, ?, ?, ?, ?)",
-                              (org_id, email, name, password_hash, role, _time())).lastrowid
+            return self._use_invite(db, token, name, password_hash)
+
+    def accept_invite_with_identity(self, token: str, provider: str, subject: str, email: str, name: str) -> int:
+        """The same for someone who signs in with a provider, who gets no password. `email` is a label."""
+        with self._write() as db:
+            user_id = self._use_invite(db, token, name, "")
+            self._add_identity(db, user_id, provider, subject, email)
+        return user_id
+
+    def _use_invite(self, db, token: str, name: str, password_hash: str) -> int:
+        row = db.execute("SELECT id, org_id, email, role FROM invites WHERE hash = ? AND used_at IS NULL "
+                         "AND expires_at > ?", (_digest(token), _time())).fetchone()
+        if not row:
+            raise ValueError("This link is no longer valid")
+        invite_id, org_id, email, role = row
+        if db.execute("SELECT 1 FROM users WHERE email = ?", (email,)).fetchone():
+            raise ValueError("This email address already has an account")
+        db.execute("UPDATE invites SET used_at = ? WHERE id = ?", (_time(), invite_id))
+        return db.execute("INSERT INTO users (org_id, email, name, password_hash, role, created_at) "
+                          "VALUES (?, ?, ?, ?, ?, ?)",
+                          (org_id, email, name or email.rpartition("@")[0][:100], password_hash, role,
+                           _time())).lastrowid
 
     def login_details(self, email: str) -> tuple[int, str] | None:
         """(user id, password hash) of an active account."""
@@ -115,15 +127,104 @@ class Accounts:
 
     def create_session(self, user_id: int, password_hash: str) -> str | None:
         """None if the account was disabled or its password changed since it was checked."""
-        token = secrets.token_urlsafe(32)
         with self._write() as db:
-            db.execute("DELETE FROM sessions WHERE expires_at <= ?", (_time(),))
             if not db.execute("SELECT 1 FROM users WHERE id = ? AND password_hash = ? AND disabled_at IS NULL",
                               (user_id, password_hash)).fetchone():
                 return None
-            db.execute("INSERT INTO sessions (hash, user_id, csrf, created_at, expires_at) VALUES (?, ?, ?, ?, ?)",
-                       (_digest(token), user_id, secrets.token_urlsafe(32), _time(), _time(days=SESSION_DAYS)))
+            return self._new_session(db, user_id)
+
+    def create_identity_session(self, provider: str, subject: str) -> str | None:
+        """None unless an active account has this identity attached."""
+        with self._write() as db:
+            row = db.execute("SELECT u.id FROM identities i JOIN users u ON u.id = i.user_id "
+                             "WHERE i.provider = ? AND i.subject = ? AND u.disabled_at IS NULL",
+                             (provider, subject)).fetchone()
+            return self._new_session(db, row[0]) if row else None
+
+    def _new_session(self, db, user_id: int) -> str:
+        token = secrets.token_urlsafe(32)
+        db.execute("DELETE FROM sessions WHERE expires_at <= ?", (_time(),))
+        db.execute("INSERT INTO sessions (hash, user_id, csrf, created_at, expires_at) "
+                   "VALUES (?, ?, ?, ?, ?)",
+                   (_digest(token), user_id, secrets.token_urlsafe(32), _time(), _time(days=SESSION_DAYS)))
         return token
+
+    def signed_in_recently(self, token: str) -> bool:
+        return bool(self._rows("SELECT 1 FROM sessions WHERE hash = ? AND created_at > ?",
+                               (_digest(token), _time(minutes=-CONNECT_MINUTES))))
+
+    def identities(self, user_id: int) -> dict[str, str]:
+        """provider: the address it gave, for each connected account."""
+        return dict(self._rows("SELECT provider, email FROM identities WHERE user_id = ?", (user_id,)))
+
+    def has_password(self, user_id: int) -> bool:
+        return bool(self._rows("SELECT 1 FROM users WHERE id = ? AND password_hash != ''", (user_id,)))
+
+    def begin_connect(self, token: str, password_hash: str, state: str) -> bool:
+        """Let this session finish one connection, the one with this state. False without proof of who it is:
+        `password_hash` is what the password was just checked against."""
+        with self._write() as db:
+            if self._proven_user(db, token, password_hash) is None:
+                return False
+            db.execute("UPDATE sessions SET connect_state = ?, connect_until = ? WHERE hash = ?",
+                       (_digest(state), _time(minutes=CONNECT_MINUTES), _digest(token)))
+        return True
+
+    def attach_identity(self, token: str, state: str, provider: str, subject: str, email: str) -> bool:
+        """Finish it. False unless this very session began it: a cookie can be forged, so it proves nothing."""
+        with self._write() as db:
+            row = db.execute(
+                "SELECT s.user_id FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.hash = ? "
+                "AND s.expires_at > ? AND s.connect_state = ? AND s.connect_until > ? AND u.disabled_at IS NULL",
+                (_digest(token), _time(), _digest(state), _time())).fetchone()
+            if not row:
+                return False
+            db.execute("UPDATE sessions SET connect_state = NULL, connect_until = NULL WHERE hash = ?",
+                       (_digest(token),))
+            self._add_identity(db, row[0], provider, subject, email)
+        return True
+
+    def detach_identity(self, token: str, password_hash: str, provider: str, usable: tuple[str, ...]) -> bool:
+        """Also ends the user's other sessions, since one may have been opened with that identity.
+
+        `usable` are the providers that are switched on: an identity of another is no way in.
+        """
+        with self._write() as db:
+            user_id = self._proven_user(db, token, password_hash)
+            if user_id is None:
+                return False
+            others = db.execute("SELECT provider FROM identities WHERE user_id = ? AND provider != ?",
+                                (user_id, provider)).fetchall()
+            if not password_hash and not any(other in usable for other, in others):
+                raise ValueError("That is your only way to sign in, so it stays connected")
+            db.execute("DELETE FROM identities WHERE user_id = ? AND provider = ?", (user_id, provider))
+            db.execute("DELETE FROM sessions WHERE user_id = ? AND hash != ?", (user_id, _digest(token)))
+        return True
+
+    def _proven_user(self, db, token: str, password_hash: str) -> int | None:
+        """The session's user, if the password still is the one just checked. Without a password, only soon
+        after signing in."""
+        row = db.execute(
+            "SELECT u.id, u.password_hash, s.created_at FROM sessions s JOIN users u ON u.id = s.user_id "
+            "WHERE s.hash = ? AND s.expires_at > ? AND u.disabled_at IS NULL", (_digest(token), _time())).fetchone()
+        if not row or row[1] != password_hash:
+            return None
+        return row[0] if password_hash or row[2] > _time(minutes=-CONNECT_MINUTES) else None
+
+    def _add_identity(self, db, user_id: int, provider: str, subject: str, email: str) -> None:
+        # Someone disabled at one customer may join another.
+        db.execute("DELETE FROM identities WHERE provider = ? AND subject = ? AND user_id != ? AND user_id IN "
+                   "(SELECT id FROM users WHERE disabled_at IS NOT NULL)", (provider, subject, user_id))
+        taken = db.execute("SELECT user_id FROM identities WHERE provider = ? AND subject = ?",
+                           (provider, subject)).fetchone()
+        if taken:
+            if taken[0] != user_id:
+                raise ValueError("That account is already connected to another user")
+            return
+        if db.execute("SELECT 1 FROM identities WHERE user_id = ? AND provider = ?", (user_id, provider)).fetchone():
+            raise ValueError("Disconnect the account you have connected before connecting another")
+        db.execute("INSERT INTO identities (provider, subject, user_id, email, created_at) VALUES (?, ?, ?, ?, ?)",
+                   (provider, subject, user_id, email, _time()))
 
     def session(self, token: str) -> Session | None:
         rows = self._rows(
@@ -222,7 +323,8 @@ class Accounts:
         return rows[0][0] if rows else None
 
     def use_reset(self, token: str, password_hash: str) -> bool:
-        """Set the password, use up the link and end every session."""
+        """Set the password, use up the link and end every session. Connected accounts are removed, since a
+        reset may follow a break-in."""
         with self._write() as db:
             row = db.execute("SELECT r.user_id FROM password_resets r JOIN users u ON u.id = r.user_id "
                              "WHERE r.hash = ? AND r.expires_at > ? AND u.disabled_at IS NULL",
@@ -230,6 +332,7 @@ class Accounts:
             if not row:
                 return False
             db.execute("UPDATE users SET password_hash = ? WHERE id = ?", (password_hash, row[0]))
+            db.execute("DELETE FROM identities WHERE user_id = ?", (row[0],))
             db.execute("DELETE FROM password_resets WHERE user_id = ?", (row[0],))
             db.execute("DELETE FROM sessions WHERE user_id = ?", (row[0],))
         return True

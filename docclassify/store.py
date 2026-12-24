@@ -114,6 +114,16 @@ MIGRATIONS = (
         "ALTER TABLE checks_new RENAME TO checks",
         "CREATE INDEX checks_by_org ON checks (org_id, created_at)",
     ),
+    # 4: sign-in with Google and Microsoft. A user who only uses those has password_hash ''.
+    (
+        """CREATE TABLE identities (
+            provider TEXT NOT NULL, subject TEXT NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id),
+            email TEXT NOT NULL, created_at TEXT NOT NULL,
+            UNIQUE (provider, subject), UNIQUE (user_id, provider))""",
+        # The one provider answer a session is waiting for, set once the person has proved who they are.
+        "ALTER TABLE sessions ADD COLUMN connect_state TEXT",
+        "ALTER TABLE sessions ADD COLUMN connect_until TEXT",
+    ),
 )
 
 

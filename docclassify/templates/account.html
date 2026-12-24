@@ -1,0 +1,25 @@
+{% extends "layout.html" %}
+{% block title %}Account{% endblock %}
+{% block content %}
+<dl class="facts panel">
+  <dt>Name</dt><dd>{{ session.name }}</dd>
+  <dt>Email address</dt><dd>{{ session.email }}</dd>
+  <dt>Organisation</dt><dd>{{ session.org_name }}</dd>
+</dl>
+<h2>Connected accounts</h2>
+<p class="dim text">Sign in with a connected account instead of a password. Disconnecting one signs you out everywhere else.</p>
+{% if stale %}<p class="text">To change these, sign out and sign in again.</p>{% endif %}
+{% for provider in providers %}
+<section class="panel">
+  <h2>{{ provider.name }}</h2>
+  <p class="dim">{% if provider.key in connected %}Connected{% if connected[provider.key] %}: {{ connected[provider.key] }}{% endif %}{% else %}Not connected{% endif %}</p>
+  <form method="post" action="/account/{{ "disconnect" if provider.key in connected else "connect" }}/{{ provider.key }}" class="line">
+    <input type="hidden" name="csrf" value="{{ session.csrf }}">
+    {% if ask_password %}
+    <div><label for="password-{{ provider.key }}">Your password</label><input id="password-{{ provider.key }}" name="password" type="password" autocomplete="current-password" maxlength="1024" required></div>
+    {% endif %}
+    <button class="quiet">{{ "Disconnect" if provider.key in connected else "Connect" }}<span class="vh"> {{ provider.name }}</span></button>
+  </form>
+</section>
+{% endfor %}
+{% endblock %}

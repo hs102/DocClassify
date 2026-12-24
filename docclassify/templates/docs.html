@@ -1,0 +1,156 @@
+{% extends "base.html" %}
+{% import "_parts.html" as parts %}
+{% macro code(id, label, text) %}
+<div class="code">
+  <div class="headline"><h3>{{ label }}</h3><button type="button" class="plain" data-copy="{{ id }}" hidden>Copy</button></div>
+  <pre id="{{ id }}" tabindex="0" role="region" aria-label="{{ label }}">{{ text }}</pre>
+</div>
+{% endmacro %}
+{% block title %}API documentation{% endblock %}
+{% block body %}
+<div class="shell docs">
+<header class="side">
+  <div>
+  <p class="brand"><img class="on-light" src="/static/logo-light.svg" width="127" height="24" alt="DocClassify"><img class="on-dark" src="/static/logo.svg" width="127" height="24" alt="DocClassify"></p>
+  <button type="button" class="menu quiet" aria-expanded="false" aria-controls="nav" hidden>Menu</button>
+  <nav id="nav" aria-label="Contents">
+    <ul>
+      {% for id, title in sections %}<li><a href="#{{ id }}">{{ title }}</a></li>
+      {% endfor %}
+      <li><a href="/">Open the console</a></li>
+    </ul>
+    <div class="themes" role="group" aria-label="Theme" hidden>
+      {% for name in ("blue", "light", "dark", "system") %}<button type="button" data-theme-choice="{{ name }}" aria-pressed="false" title="{{ name|capitalize }}">{{ parts.icon(name) }}<span class="vh">{{ name|capitalize }}</span></button>{% endfor %}
+
+    </div>
+  </nav>
+  </div>
+</header>
+<main id="main">
+<div class="top">
+  <h1>API documentation</h1>
+  <div class="acts"><a class="button quiet" href="/openapi.json">openapi.json</a></div>
+</div>
+<div class="pad">
+
+<section id="about">
+  <h2>What it does</h2>
+  <p>Your server sends a file and the document type you expect. DocClassify answers <code>match</code>, <code>no_match</code> or <code>needs_review</code>, with a message you can show the person who is uploading.</p>
+  <p>It does not prove that a document is genuine, and it does not judge people.</p>
+  <p>Base address: <code>{{ base }}</code></p>
+</section>
+
+<section id="key">
+  <h2>Get a key</h2>
+  <p>Sign in to the console. An owner of your organisation creates keys on the <a href="/keys">API keys</a> page. A key is shown once.</p>
+  <ul>
+    <li><code>dc_test_...</code> while you build.</li>
+    <li><code>dc_live_...</code> for real uploads.</li>
+  </ul>
+  <p>Both use the same document types and give real verdicts. Both count towards your monthly limit. Usage is shown separately, and a key can only read checks made in its own mode.</p>
+  <p>Send it on every request as <code>Authorization: Bearer YOUR_KEY</code>. The examples read it from <code>DOCCLASSIFY_API_KEY</code>.</p>
+</section>
+
+<section id="first">
+  <h2>First request</h2>
+  <p><code>POST /v1/checks</code> takes multipart form data with two fields, <code>expected_type</code> and <code>file</code>. Each example returns a warning or nothing, and lets the upload through when we do not answer.</p>
+  <div>
+    {% for key, name, text in examples %}
+    <details{% if loop.first %} open{% endif %}>
+      <summary>{{ name }}</summary>
+      {{ code("example-" ~ key, name, text) }}
+    </details>
+    {% endfor %}
+  </div>
+  <p class="dim">On Windows, run the curl script in Git Bash.</p>
+</section>
+
+<section id="result">
+  <h2>Read the result</h2>
+  {{ code("response", "200 response", response) }}
+  <div class="scroll" tabindex="0" role="region" aria-label="Verdicts">
+  <table>
+    <thead><tr><th scope="col">verdict</th><th scope="col">Meaning</th><th scope="col">What to do</th></tr></thead>
+    <tbody>
+      <tr><th scope="row"><code>match</code></th><td>It looks like the expected type.</td><td>Accept it.</td></tr>
+      <tr><th scope="row"><code>no_match</code></th><td>It looks like something else.</td><td>Show <code>message</code> and let the person choose another file or keep this one.</td></tr>
+      <tr><th scope="row"><code>needs_review</code></th><td>We are not sure.</td><td>Accept it and flag it for your staff.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p><strong>Warn, do not block.</strong> A verdict can be wrong, and a person with the right document must still be able to send it.</p>
+  <p><code>reason_code</code> is one of <code>type_match</code>, <code>different_document_type</code>, <code>criteria_not_met</code>, <code>unclear_document</code> or <code>uncertain</code>. A file we cannot open gets a <a href="#errors">422 error</a> instead of a verdict.</p>
+</section>
+
+<section id="types">
+  <h2>Document types</h2>
+  <p>You write and publish your types in the console. <code>expected_type</code> is the key of a published type. List them:</p>
+  {{ code("curl-types", "List document types", list_types) }}
+  <p>Each has a <code>key</code>, <code>name</code>, <code>version</code> and <code>shadow</code>. A check reports the version it used as <code>type_version</code>.</p>
+</section>
+
+<section id="shadow">
+  <h2>Shadow mode</h2>
+  <p>Try a type on real uploads without anyone seeing results. Turn it on on the type's page in the console.</p>
+  <p>The API then answers at once with <code>"shadow": true</code> and <code>null</code> for <code>verdict</code>, <code>reason_code</code> and <code>message</code>. Handle that as no warning. The real result is recorded and shows on the Usage page. Errors in the request itself, such as a wrong key or a request over 10 MB, are still returned; unreadable files are not.</p>
+</section>
+
+<section id="later">
+  <h2>Read a check later</h2>
+  <p>Keep the <code>id</code> from a check, and read it with <code>GET /v1/checks/{id}</code>.</p>
+  {{ code("curl-read", "Read a check", read_check) }}
+  {{ code("record", "200 response", record) }}
+  <ul>
+    <li><code>source</code> is <code>api</code>, <code>widget</code> or <code>console</code>.</li>
+    <li><code>kept</code> is true if the person was warned in the widget and used the file anyway.</li>
+    <li><code>error_code</code> says why there is no verdict: an error code below, or <code>incomplete</code> if the check has not finished.</li>
+    <li>In shadow mode <code>verdict</code> and <code>reason_code</code> are <code>null</code>. There is no <code>message</code> here.</li>
+  </ul>
+</section>
+
+<section id="widget">
+  <h2>Upload widget</h2>
+  <p>The widget checks a file as soon as it is chosen in your own form, and warns if it looks wrong. It never blocks an upload. The <strong>Widget</strong> tab of each document type in the console has the code to copy.</p>
+  <p>Your server asks for a token with <code>POST /v1/widget-tokens</code> and the JSON fields <code>document_type</code> and <code>origin</code> (your site, like <code>https://your-site.example</code>). The token works for that type and site, lasts 15 minutes and allows 10 checks. Only give one to people who are signed in to your site. The widget does the rest.</p>
+</section>
+
+<section id="limits">
+  <h2>Limits</h2>
+  <ul>
+    <li>10 MB for each file. Images up to 40 million pixels.</li>
+    <li>PDF, JPG or PNG, recognised by content, not by name.</li>
+    <li>PDFs up to 100 pages. Only the first 10 are read, or the first 3 of a scan.</li>
+    <li>8 checks at once for each organisation, of which at most 5 from the widget.</li>
+    <li>A monthly limit of checks, shown on the Usage page. It starts again on the 1st (UTC). Every accepted upload counts, including test keys and files that could not be read.</li>
+  </ul>
+</section>
+
+<section id="errors">
+  <h2>Errors</h2>
+  <p><strong>On a 429, a 5xx or no answer, let the upload through.</strong> A DocClassify outage should not stop your users.</p>
+  {{ code("error", "Error response", '{\n  "error": {\n    "code": "locked",\n    "message": "This file is password-protected. Please upload a copy without a password."\n  }\n}') }}
+  <div class="scroll" tabindex="0" role="region" aria-label="Error codes">
+  <table class="errors">
+    <thead><tr><th scope="col">Status</th><th scope="col">Code</th><th scope="col">What happened and what to do</th></tr></thead>
+    <tbody>
+    {% for status, name, happened, todo in errors %}
+      <tr data-error="{{ name }}"><td>{{ status }}</td><th scope="row"><code>{% for word in name.split("_") %}{{ word }}{% if not loop.last %}_<wbr>{% endif %}{% endfor %}</code></th><td>{{ happened }} <span class="dim">{{ todo }}</span></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="privacy">
+  <h2>Privacy</h2>
+  <ul>
+    <li>Files and file names are not stored or logged. We keep the result of a check: type, verdict, codes and time.</li>
+    <li>To judge a file, its text or page images are sent to the AI model that answers. Say so in your privacy notice.</li>
+    <li>Keep API keys on your server. Anything in a web page can be copied. Browsers get widget tokens only.</li>
+  </ul>
+</section>
+
+</div>
+</main>
+</div>
+{% endblock %}

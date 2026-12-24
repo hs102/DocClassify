@@ -60,7 +60,7 @@ uv sync
 uv run python -m docclassify.evaluate samples
 ```
 
-`samples/` holds made-up documents, created by `make_samples.py`. The rules are in `doctypes.toml`. Keep real documents in `documents/`, which git ignores.
+`samples/` holds made-up documents, created by `make_samples.py`. `samples_bahrain/` holds more, in English and Arabic, for nine types used in Bahrain, with its own rules in `types.toml` (add `--types samples_bahrain/types.toml`). The identity cards and passports are plain mock-ups marked SPECIMEN. The rules are in `doctypes.toml`. Keep real documents in `documents/`, which git ignores.
 
 ## Run the API and console locally
 
@@ -89,7 +89,9 @@ Check a document (on Windows, type `curl.exe`):
 curl http://127.0.0.1:8000/v1/checks -H "Authorization: Bearer YOUR_KEY" -F expected_type=bank_statement -F file=@samples/power.pdf
 ```
 
-`GET /v1/document-types` lists your document types. `usage 1` on the admin command shows the results so far.
+`usage 1` on the admin command shows the results so far.
+
+For developers who call the API, the server has its own documentation at http://127.0.0.1:8000/docs (no sign-in) and a description of every route at `/openapi.json`: requests, responses, limits, errors and examples.
 
 ### Open the console
 
@@ -105,6 +107,20 @@ uv run python -m docclassify.admin invite 1 you@example.com --role owner
 - Owners can also invite people from the Team page. No email is sent, so pass the link on yourself.
 - `reset-password you@example.com` prints a one-time link that lasts 24 hours.
 - `set-plan-limit 1 5000` sets how many checks a month an organisation's plan allows (1,000 by default). Owners can set a lower limit of their own on the Usage page. Every check counts, including tests in the console, and at the limit new checks are refused.
+
+### Google and Microsoft sign-in
+
+Off until you add the settings below to `.env` or the environment; each button appears once its id and secret are there. Registering is free.
+
+| | Google | Microsoft |
+|---|---|---|
+| Where | [Google Cloud console](https://console.cloud.google.com/apis/credentials): OAuth client ID, type Web application | [Microsoft Entra admin center](https://entra.microsoft.com): App registrations, accounts in any organizational directory |
+| Redirect address | `http://127.0.0.1:8000/sso/google/callback` | `http://localhost:8000/sso/microsoft/callback` |
+| Settings | `DOCCLASSIFY_GOOGLE_CLIENT_ID`, `DOCCLASSIFY_GOOGLE_CLIENT_SECRET` | `DOCCLASSIFY_MICROSOFT_CLIENT_ID`, `DOCCLASSIFY_MICROSOFT_CLIENT_SECRET` |
+
+The redirect address is `DOCCLASSIFY_BASE_URL` plus the path, and people have to open the console at that same address. Microsoft's form accepts `localhost` but not `127.0.0.1`, so to try both on one machine set `DOCCLASSIFY_BASE_URL=http://localhost:8000` and register that with Google too.
+
+Accounts still need an invite. People choose Google or Microsoft on the invite page, or connect one later under Account. An email address alone never signs anyone in, because another company's Microsoft administrator can set it to anything. `DOCCLASSIFY_MICROSOFT_TENANT` limits sign-in to one company.
 
 To change the logo, put your own files in `docclassify/static/` under the same names and restart the server:
 
@@ -128,39 +144,11 @@ $env:DOCCLASSIFY_API_KEY = "YOUR_KEY"
 uv run python examples/widget_portal.py
 ```
 
-| Request | Made by | Does |
-|---|---|---|
-| `POST /v1/widget-tokens` | Your server, with the API key | Returns a token for one document type and one website: 15 minutes, 10 checks |
-| `POST /v1/widget/checks` | The browser, with the token | Checks the file |
-| `POST /v1/widget/checks/{id}/keep` | The browser, with the token | Records that the person chose "Use it anyway" |
-| `GET /v1/checks/{id}` | Your server, with the API key | Returns the result, and `kept` |
-
 How it works and why: [docs/WIDGET.md](docs/WIDGET.md).
-
-### Errors
-
-Errors look like `{"error": {"code": "locked", "message": "..."}}`.
-
-| Status | Code | Meaning |
-|---|---|---|
-| 400 | `invalid_request` | The form is missing `expected_type` or `file` |
-| 401 | `invalid_api_key` | The key is missing, wrong or revoked |
-| 401, 403 | `invalid_token`, `wrong_origin` | Widget only: the token is wrong or expired, or was made for another website |
-| 404 | `unknown_document_type` | You have not published that type |
-| 404, 405 | `not_found`, `method_not_allowed` | Wrong address or method |
-| 408 | `too_slow` | The file took more than 2 minutes to arrive |
-| 411, 413 | `length_required`, `too_large` | No `Content-Length`, or over 10 MB |
-| 422 | `blank`, `blurry`, `locked`, `corrupt`, `unsupported`, `too_large`, `too_many_pages`, `timed_out` | We could not read the file; the message is safe to show the user |
-| 429 | `too_many_requests` | More than 8 checks at once; wait for `Retry-After` and try again |
-| 429 | `token_used_up` | Widget only: the token has done its 10 checks |
-| 429 | `monthly_limit_reached` | This month's checks are used up; an owner can see the limit in the console |
-| 500, 503 | `internal_error`, `model_unavailable`, `service_unavailable` | Our problem, not the user's |
-
-**If you get a 429, a 5xx or no answer, let the upload through.** A DocClassify outage should not stop your users.
 
 ### Shadow mode
 
-`uv run python -m docclassify.admin shadow 1 bank_statement on` lets a customer try a document type on real traffic. The API answers at once with `"shadow": true` and no verdict, so users see no difference. The real result is recorded and shows up in `usage`. Problems with the request itself, such as a wrong key or a file over 10 MB, are still returned as errors.
+`uv run python -m docclassify.admin shadow 1 bank_statement on` lets a customer try a document type on real traffic without users seeing any result. It can also be turned on from the type's page in the console. The `/docs` page says what the API answers then, and lists every error.
 
 ### Settings
 

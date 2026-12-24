@@ -24,7 +24,7 @@
     </div>
     <div class="account">
       <span class="avatar" aria-hidden="true">{{ session.org_name[:1]|upper }}</span>
-      <div><strong>{{ session.org_name }}</strong>{{ session.name }}</div>
+      <div><strong>{{ session.org_name }}</strong>{% if providers %}<a href="/account">{{ session.name }}</a>{% else %}{{ session.name }}{% endif %}</div>
       <form method="post" action="/logout">
         <input type="hidden" name="csrf" value="{{ session.csrf }}">
         <button title="Sign out">{{ parts.icon("out") }}<span class="vh">Sign out</span></button>

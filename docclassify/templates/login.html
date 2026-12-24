@@ -11,5 +11,6 @@
   <input id="password" name="password" type="password" autocomplete="current-password" required>
   <button>Sign in</button>
 </form>
+{% with start = "" %}{% include "_sso.html" %}{% endwith %}
 <p class="dim">Accounts are created by invitation. If you forgot your password, ask your administrator for a reset link.</p>
 {% endblock %}

@@ -90,7 +90,7 @@ Use made-up or properly cleared documents until the provider terms are settled. 
 ## Phase 2: Customer console
 
 - [ ] Sign-in and teams. Email and password, invite links, owner and member roles work. **Still to do:**
-  - [ ] Google and Microsoft sign-in (needs credentials from the project owner)
+  - [x] Google and Microsoft sign-in (still needs credentials from the project owner to switch on)
   - [ ] Send invites and password resets by email. Until then an owner can claim any address, so check who asks for a reset
 - [x] Document type editor with accept and reject rules
 - [x] Test screen for sample files, showing what gets wrongly flagged
@@ -103,7 +103,7 @@ Use made-up or properly cleared documents until the provider terms are settled. 
 
 - [x] Upload widget with short-lived tokens and accessible messages ([design](WIDGET.md))
 - [ ] Usage-based billing
-- [ ] API documentation and examples
+- [x] API documentation and examples
 - [ ] Security page, data processing agreement and list of sub-processors
 - [ ] Load test and external penetration test
 

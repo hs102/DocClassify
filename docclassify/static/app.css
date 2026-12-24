@@ -261,6 +261,14 @@ summary { padding: 7px 0; cursor: pointer; }
 .alone .stack button { width: 100%; min-height: 38px; justify-content: center; }
 .alone .banner { margin-inline: 0; }
 
+/* Google and Microsoft sign-in */
+.or { display: flex; align-items: center; gap: 10px; color: var(--dim); font-size: 12px; }
+.or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--edge); }
+.sso { display: grid; gap: 8px; }
+.sso .button { justify-content: center; gap: 10px; min-height: 40px; }
+.account a { color: inherit; }
+/* End of Google and Microsoft sign-in */
+
 /* Motion: short, and only where something changes. Off for people who ask for less of it. */
 progress { appearance: none; display: block; width: 180px; height: 5px; border: 0; border-radius: 9px; overflow: hidden; background: var(--press); }
 progress::-webkit-progress-bar { background: var(--press); }
@@ -319,3 +327,19 @@ button.busy::after { content: ""; width: 11px; height: 11px; margin-left: 8px; b
   .chart .minor { display: none; }
 }
 @media (forced-colors: active) { .key, .bar rect, .chart rect:not(.slot) { forced-color-adjust: none; } }
+
+/* Developer docs (docs.html): a readable column beside the contents. */
+.docs .pad { max-width: 52rem; padding-bottom: 64px; }
+.docs .pad > section + section { margin-top: 36px; }
+.docs .pad section > * + * { margin-top: 10px; }
+.docs .pad ul { padding-left: 18px; }
+.docs .pad td, .docs .pad th { white-space: normal; }
+.docs .pad td:first-child { font-variant-numeric: tabular-nums; }
+.docs .pad code { overflow-wrap: break-word; }
+.docs .pad pre code { overflow-wrap: normal; }
+.docs details > .code { margin-top: 0; }
+.docs details + details { border-top: 1px solid var(--line); }
+.docs summary { font-weight: 500; }
+.docs .themes { margin-top: auto; }
+.docs .errors wbr { display: none; }
+@media (max-width: 45rem) { .docs tbody th, .docs tbody th code { overflow-wrap: anywhere; } .docs .side li a { padding-block: 8px; } .docs .errors tbody th { width: 1%; overflow-wrap: normal; } .docs .errors wbr { display: inline; } .docs .errors tbody th code { overflow-wrap: normal; } }

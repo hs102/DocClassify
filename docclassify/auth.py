@@ -55,9 +55,10 @@ _NOBODY = "$".join(["scrypt", *(str(SCRYPT[name]) for name in "nrp"),
 
 
 def verify_password(password: str, stored: str | None) -> bool:
+    """`stored` is None for no account and '' for one without a password. Neither is ever right."""
     _, n, r, p, salt, digest = (stored or _NOBODY).split("$")
     actual = _scrypt(password[:MAX_PASSWORD], base64.b64decode(salt), int(n), int(r), int(p))
-    return hmac.compare_digest(actual, base64.b64decode(digest)) and stored is not None
+    return hmac.compare_digest(actual, base64.b64decode(digest)) and bool(stored)
 
 
 def _network(address: str) -> str:

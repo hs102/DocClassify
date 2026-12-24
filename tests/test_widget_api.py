@@ -500,7 +500,7 @@ def test_a_version_2_database_keeps_its_checks(tmp_path):
     db.close()
     Store(path).close()
     with sqlite3.connect(path) as db:
-        assert db.execute("PRAGMA user_version").fetchone() == (3,)
+        assert db.execute("PRAGMA user_version").fetchone() == (len(MIGRATIONS),)
         assert db.execute("PRAGMA foreign_key_check").fetchall() == []
         assert db.execute("SELECT * FROM checks ORDER BY id").fetchall() == [(*row, 0, None) for row in rows]
         assert db.execute("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'checks_by_org'").fetchone()

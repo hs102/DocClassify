@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Continue with {{ provider.name }}{% endblock %}
+{% block content %}
+<meta http-equiv="refresh" content="0; url={{ url }}">
+<h1>Going to {{ provider.name }}</h1>
+<p><a href="{{ url }}">Continue with {{ provider.name }}</a></p>
+<p><a href="/account">Cancel</a></p>
+{% endblock %}

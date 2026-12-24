@@ -22,7 +22,7 @@ from starlette.datastructures import UploadFile
 from starlette.exceptions import HTTPException
 from starlette.formparsers import MultiPartParser
 
-from . import auth, console, web
+from . import api_docs, auth, console, sso, web
 from .accounts import NotOwner
 # FILE_MESSAGES and MAX_CHECKS_PER_ORG are also read from here.
 from .checks import (FILE_MESSAGES, INTERNAL_ERROR, MAX_CHECKS_PER_ORG, MAX_REQUEST_BYTES, ApiError, Check,
@@ -44,19 +44,6 @@ MultiPartParser.spool_max_size = MAX_REQUEST_BYTES + 1
 
 HTTP_ERRORS = {404: ("not_found", "There is nothing at this address."),
                405: ("method_not_allowed", "This method is not allowed here.")}
-# The body is parsed by hand, after authentication, so it has to be described here.
-CHECK_BODY = {"requestBody": {"required": True, "content": {"multipart/form-data": {"schema": {
-    "type": "object", "required": ["expected_type", "file"],
-    "properties": {"expected_type": {"type": "string"}, "file": {"type": "string", "format": "binary"}},
-}}}}}
-TOKEN_BODY = {"requestBody": {"required": True, "content": {"application/json": {"schema": {
-    "type": "object", "required": ["document_type", "origin"],
-    "properties": {"document_type": {"type": "string"}, "origin": {"type": "string"}},
-}}}}}
-WIDGET_BODY = {"requestBody": {"required": True, "content": {"multipart/form-data": {"schema": {
-    "type": "object", "required": ["file"], "properties": {"file": {"type": "string", "format": "binary"}},
-}}}}}
-
 log = logging.getLogger(__name__)
 
 
@@ -136,7 +123,8 @@ def browser_origin(origin: str) -> str | None:
     return f"{scheme}://{host}" if number == {"http": 80, "https": 443}[scheme] else f"{scheme}://{host}:{number}"
 
 
-def create_app(store: Store, reader, client: Client, model: str, base_url: str | None = None) -> FastAPI:
+def create_app(store: Store, reader, client: Client, model: str, base_url: str | None = None,
+               providers: dict[str, sso.Provider] | None = None) -> FastAPI:
     """Build the app. `reader` has read(bytes) and close(), and is closed when the app shuts down."""
     checker = Checker(store, reader, client, model)
     logging.getLogger("python_multipart").setLevel(logging.ERROR)  # it can log parts of a bad body
@@ -245,7 +233,7 @@ def create_app(store: Store, reader, client: Client, model: str, base_url: str |
                                     "reason_code": outcome.decision.reason_code,
                                     "message": outcome.decision.reason})
 
-    @app.post("/v1/checks", openapi_extra=CHECK_BODY)
+    @app.post("/v1/checks")
     async def create_check(request: Request):
         key = await authenticate(request)  # first, so strangers cannot make us read a body
         check_length(request)
@@ -291,7 +279,7 @@ def create_app(store: Store, reader, client: Client, model: str, base_url: str |
                                                    "http is only for localhost.")
         return body["document_type"], origin
 
-    @app.post("/v1/widget-tokens", status_code=201, openapi_extra=TOKEN_BODY)
+    @app.post("/v1/widget-tokens", status_code=201)
     async def create_widget_token(request: Request):
         key = await authenticate(request)
         check_length(request, MAX_TOKEN_REQUEST_BYTES, "The request body is too large.")
@@ -316,7 +304,7 @@ def create_app(store: Store, reader, client: Client, model: str, base_url: str |
             raise ApiError(403, "wrong_origin", "This token is for another website.")
         return found
 
-    @app.post("/v1/widget/checks", openapi_extra=WIDGET_BODY)
+    @app.post("/v1/widget/checks")
     async def create_widget_check(request: Request):
         token = await widget_token(request)
         if token.uses_left < 1:
@@ -342,7 +330,7 @@ def create_app(store: Store, reader, client: Client, model: str, base_url: str |
 
     widget_js = WIDGET_JS.read_bytes() if WIDGET_JS.is_file() else None
 
-    @app.get("/widget.js")
+    @app.get("/widget.js", include_in_schema=False)
     async def widget_script():
         if widget_js is None:
             raise HTTPException(404)
@@ -361,13 +349,16 @@ def create_app(store: Store, reader, client: Client, model: str, base_url: str |
     async def health():
         return {"status": "ok"}
 
-    console.add_routes(app, web.Web(checker, base_url or auth.base_url()))
+    site = web.Web(checker, base_url or auth.base_url(), providers)
+    console.add_routes(app, site)
+    api_docs.add_routes(app, site)
     return app
 
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     try:
+        providers = sso.providers(Path(".env"))
         client = Client(load_key(Path(".env")), None, interval=0, attempts=2, timeout=10)
         reader = Sandbox()
         try:
@@ -375,12 +366,13 @@ def main() -> None:
         except SandboxError:
             reader.close()
             raise
-    except (ModelError, SandboxError) as error:
+    except (ModelError, SandboxError, ValueError) as error:
         raise SystemExit(str(error))
     store = Store(default_path())
     model = os.environ.get("DOCCLASSIFY_MODEL") or FREE_MODELS[0]
     try:
-        uvicorn.run(create_app(store, reader, client, model), host=os.environ.get("DOCCLASSIFY_HOST", "127.0.0.1"),
+        app = create_app(store, reader, client, model, providers=providers)
+        uvicorn.run(app, host=os.environ.get("DOCCLASSIFY_HOST", "127.0.0.1"),
                     port=int(os.environ.get("DOCCLASSIFY_PORT", "8000")))
     finally:
         reader.close()
