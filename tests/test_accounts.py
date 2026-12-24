@@ -386,3 +386,24 @@ def test_https_cookie_is_tied_to_this_host(console):
     app = api.create_app(console.store, console.reader, console.client, "fake/model", "https://docs.example.com")
     response = Browser(app, "https://docs.example.com").login("owner@acme.test")
     assert response.headers["set-cookie"].startswith("__Host-session=")
+
+
+@pytest.mark.parametrize("change", ["disable", "demote"])
+def test_access_is_checked_again_after_the_form_arrives(console, change):
+    """A form sent slowly must not outlive the sender's rights."""
+    owner = console.owner()
+    add_user(console.store, console.org, "second@acme.test")
+
+    def body():
+        yield f"csrf={owner.csrf}&email=way-back%40acme.test&".encode()
+        if change == "disable":
+            console.store.disable_user(console.org, console.owner_id)
+        else:
+            console.store.set_role(console.org, console.owner_id, "member")
+        yield b"role=owner"
+
+    length = len(f"csrf={owner.csrf}&email=way-back%40acme.test&role=owner")
+    response = owner.http.post("/team/invite", content=body(), headers={
+        "content-type": "application/x-www-form-urlencoded", "content-length": str(length)})
+    assert response.status_code == 403
+    assert console.store.pending_invites(console.org) == []

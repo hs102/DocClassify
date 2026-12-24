@@ -1,4 +1,5 @@
 """What every console page shares: sign-in, CSRF, roles, templates and security headers."""
+import asyncio
 import calendar
 import hmac
 import logging
@@ -16,6 +17,7 @@ from starlette.routing import Route
 from .accounts import SESSION_DAYS, Session
 from .checks import ApiError, Checker, check_length
 
+FORM_SECONDS = 30
 MAX_FORM_BYTES = 256 * 1024  # 40 rules of 500 characters, percent-encoded
 CONSOLE_PATHS = {"", "login", "logout", "invite", "reset", "types", "keys", "usage", "usage.csv", "team", "static"}
 NOT_CONSOLE = {"v1", "health", "openapi.json"}
@@ -185,7 +187,17 @@ class Web:
                     check_length(request, MAX_FORM_BYTES, "This form is too large.")
                     kind = request.headers.get("content-type", "").split(";")[0].strip().lower()
                     if kind == "application/x-www-form-urlencoded":
-                        page.form = await request.form(max_fields=100, max_part_size=MAX_FORM_BYTES)
+                        try:
+                            async with asyncio.timeout(FORM_SECONDS):
+                                page.form = await request.form(max_fields=100, max_part_size=MAX_FORM_BYTES)
+                        except TimeoutError:
+                            raise ApiError(408, "too_slow", "The form took too long to arrive.") from None
+                    if session:
+                        # The body can be sent slowly on purpose. Someone disabled or demoted meanwhile
+                        # must not finish what they started.
+                        now = await run_in_threadpool(self.store.session, token)
+                        if now != session:
+                            raise ApiError(403, "access_changed", "Your access has changed. Reload the page.")
                     sent = sent or page.field("csrf")
                 if session and not (sent and hmac.compare_digest(sent.encode(), session.csrf.encode())):
                     raise ApiError(403, "bad_csrf_token", "This page is out of date. Reload it and try again.")
