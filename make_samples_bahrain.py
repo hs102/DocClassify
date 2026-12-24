@@ -15,7 +15,13 @@ OUT = Path("samples_bahrain")
 STYLE = """@page { size: A4; margin: 0 } body { margin: 0; padding: 52px 56px; box-sizing: border-box; width: 794px;
 background: #fff; color: #1a1a1a; font: 15px/1.6 "Segoe UI", "Noto Naskh Arabic", Tahoma, sans-serif }
 h1 { font-size: 21px; margin: 0 0 2px } h2 { font-size: 17px; margin: 22px 0 8px } p { margin: 8px 0; white-space: pre-line }
-table { width: 100%; border-collapse: collapse; margin: 14px 0 } td, th { border: 1px solid #999; padding: 6px 9px; text-align: start }"""
+table { width: 100%; border-collapse: collapse; margin: 14px 0 } td, th { border: 1px solid #999; padding: 6px 9px; text-align: start }
+.card { position: relative; width: 560px; margin: 90px auto; padding: 20px 24px; border: 1px solid #888; border-radius: 16px; background: #eef1f4 }
+.card.page { width: 640px; border-radius: 4px } .card h2 { margin: 0; font-size: 18px; text-align: center }
+.card .in { display: flex; gap: 20px; margin-top: 14px } .card p { margin: 0; font-size: 14px }
+.card i { flex: none; width: 120px; height: 150px; border-radius: 4px; background: radial-gradient(circle at 50% 36%, #9aa3ad 0 27px, transparent 28px), radial-gradient(circle at 50% 104%, #9aa3ad 0 54px, #cfd5db 55px) }
+.card b { position: absolute; inset: 42% 0 auto; text-align: center; font-size: 54px; letter-spacing: 8px; color: rgb(190 40 40 / .22); transform: rotate(-18deg) }
+.card pre { margin: 16px 0 0; font: 15px/1.5 Consolas, monospace }"""
 
 
 def table(*rows, head=True):
@@ -28,6 +34,12 @@ def table(*rows, head=True):
 
 def ar(body):
     return f'<div dir="rtl" lang="ar">{body}</div>'
+
+
+def card(title, lines, code="", kind=""):
+    """A plain mock-up marked SPECIMEN. On purpose it does not copy the look of any real card."""
+    return (f'<div class="card {kind}"><h2>{title}</h2><div class="in"><i></i><p>{lines}</p></div>'
+            + (f"<pre>{code}</pre>" if code else "") + "<b>SPECIMEN</b></div>")
 
 
 # file: (expected type, should match, note, page). A .jpg becomes a poor phone photo.
@@ -57,6 +69,18 @@ DOCUMENTS = {
     "approval_ar.pdf": ("approval_letter", "yes", "Arabic", ar("<h1>مكتب بلدية الواجهة البحرية</h1><p>الرقم: 3391/2026   التاريخ: 12 نوفمبر 2026\nالسادة شركة ساحل اللؤلؤ للمقاولات المحترمين\n\nالموضوع: الموافقة على طلب رخصة بناء رقم 3391\n\nبالإشارة إلى طلبكم المؤرخ 20 أكتوبر 2026، يسرنا إفادتكم بالموافقة على طلب إجراء تعديلات داخلية في مبنى المرفأ، وتسري الرخصة لمدة سنة من تاريخ هذا الخطاب.\n\nقسم الرخص</p>")),
     "under_review_ar.pdf": ("approval_letter", "no", "still being considered, Arabic", ar("<h1>مكتب بلدية الواجهة البحرية</h1><p>التاريخ: 25 أكتوبر 2026\nالسادة شركة ساحل اللؤلؤ للمقاولات المحترمين\n\nالموضوع: طلب رخصة بناء رقم 3391\n\nنفيدكم باستلام طلبكم المؤرخ 20 أكتوبر 2026، وهو قيد الدراسة حاليا. سنوافيكم بالقرار خلال 15 يوم عمل، ولا يجوز البدء بالأعمال قبل صدور الموافقة.</p>")),
     "rejection_en.jpg": ("approval_letter", "no", "rejection, poor photo", "<h1>Seafront Municipality Office</h1><p>Ref: BP/2026/3407   Date: 15 November 2026\nTo: Al Dana Catering\n\nSubject: Your application 3407\n\nWe refer to your application for an outdoor seating permit. After review, we regret to inform you that the application has not been approved, because the pavement is narrower than the minimum width. You may apply again with a revised plan.\n\nPermits Section</p>"),
+    "cpr_both.jpg": ("cpr_card", "yes", "both languages, poor photo", card("KINGDOM OF BAHRAIN / مملكة البحرين\nIDENTITY CARD / بطاقة الهوية".replace("\n", "<br>"), "Personal no / الرقم الشخصي: 000000000\nName: YUSUF ALI AL AMER\nالاسم: يوسف علي العامر\nNationality / الجنسية: Bahraini / بحريني\nExpiry / تاريخ الانتهاء: 14/05/2030")),
+    "cpr_scan.pdf": ("cpr_card", "yes", "front and back on one page", card("KINGDOM OF BAHRAIN<br>IDENTITY CARD (CPR)", "Personal number: 000000000\nName: MARYAM HASAN SALEH\nNationality: Bahraini\nExpiry date: 02/09/2029") + '<div class="card"><p>Date of birth: 11/02/1994   Sex: F   Blood group: O+\nAddress: Flat 00, Building 000, Road 0000, Block 000, Muharraq\nCard no: 00000000   If found, please return to the nearest police station.</p><b>SPECIMEN</b></div>'),
+    "driving_licence.jpg": ("cpr_card", "no", "driving licence, poor photo", card("KINGDOM OF BAHRAIN / مملكة البحرين<br>DRIVING LICENCE / رخصة سياقة", "Licence no: 000000000\nName: YUSUF ALI AL AMER\nالاسم: يوسف علي العامر\nVehicle class / الفئة: Private / خصوصي\nIssued: 03/03/2022   Expiry: 02/03/2027")),
+    "company_badge.pdf": ("cpr_card", "no", "staff card", card("Pearl Coast Contracting W.L.L.<br>STAFF CARD", "Name: Yusuf Al Amer\nStaff no: 0417\nDepartment: Site works\nPlease wear this card at all times.")),
+    "passport_both.jpg": ("passport", "yes", "both languages, poor photo", card("PASSPORT / جواز سفر<br>KINGDOM OF BAHRAIN / مملكة البحرين", "Type / النوع: P   Passport no / رقم الجواز: 0000000\nSurname / اللقب: AL AMER\nGiven names / الاسم: YUSUF ALI\nNationality / الجنسية: BAHRAINI\nDate of birth / تاريخ الميلاد: 14 MAY 1990\nDate of expiry / تاريخ الانتهاء: 08 JAN 2031", "P&lt;BHRAL&lt;AMER&lt;&lt;YUSUF&lt;ALI&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;<br>0000000&lt;&lt;0BHR9005140M3101080000000000&lt;&lt;&lt;00", "page")),
+    "passport_foreign.pdf": ("passport", "yes", "passport of a made-up country", card("PASSPORT<br>REPUBLIC OF NORLAND", "Type: P   Passport no: X0000000\nSurname: OKAFOR\nGiven names: DANA\nNationality: NORLANDER\nDate of birth: 02 MAR 1988\nDate of expiry: 19 JUL 2032", "P&lt;NLDOKAFOR&lt;&lt;DANA&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;<br>X0000000&lt;0NLD8803020F3207190&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;00", "page")),
+    "visa_both.pdf": ("passport", "no", "entry visa that quotes a passport number", "<h1>KINGDOM OF BAHRAIN / مملكة البحرين</h1><h2>ENTRY VISA / تأشيرة دخول</h2>" + table("Visa no / رقم التأشيرة|000000000", "Name / الاسم|DANA OKAFOR", "Passport no / رقم الجواز|X0000000", "Purpose / الغرض|Business visit / زيارة عمل", "Valid until / صالحة حتى|14/01/2027", head=False)),
+    "cpr_as_passport.jpg": ("passport", "no", "identity card, poor photo", card("KINGDOM OF BAHRAIN / مملكة البحرين<br>IDENTITY CARD / بطاقة الهوية", "Personal no / الرقم الشخصي: 000000000\nName: LAYLA NASSER\nالاسم: ليلى ناصر\nNationality / الجنسية: Bahraini / بحرينية\nExpiry / تاريخ الانتهاء: 21/11/2028")),
+    "contract_en.pdf": ("work_contract", "yes", "English", "<h1>Employment contract</h1><p>This contract is made on 1 September 2026 between Al Dana Catering (the employer) and Maryam Hasan Saleh (the employee).</p><p>1. Job: Kitchen Supervisor, in Manama.\n2. Term: two years from 1 October 2026, with a probation period of three months.\n3. Wage: BHD 310.000 basic a month, paid by bank transfer.\n4. Working hours: 48 hours a week, with one rest day.\n5. Annual leave: 30 days with full pay.\n6. Notice: either party may end this contract with 30 days' written notice.\n7. This contract is governed by the labour law of the Kingdom of Bahrain.</p><p>Employer: ....................      Employee: ....................</p>"),
+    "contract_ar.pdf": ("work_contract", "yes", "Arabic", ar("<h1>عقد عمل</h1><p>أبرم هذا العقد بتاريخ 1 سبتمبر 2026 بين كل من:\nالطرف الأول (صاحب العمل): شركة ساحل اللؤلؤ للمقاولات ذ.م.م\nالطرف الثاني (العامل): يوسف علي العامر</p><p>1. يعمل الطرف الثاني لدى الطرف الأول بوظيفة مشرف موقع.\n2. مدة العقد سنتان، وتكون فترة التجربة ثلاثة أشهر.\n3. الأجر الأساسي 620.000 دينار بحريني شهريا.\n4. ساعات العمل 48 ساعة أسبوعيا مع يوم راحة.\n5. الإجازة السنوية 30 يوما مدفوعة الأجر.\n6. لأي من الطرفين إنهاء العقد بإخطار كتابي قبل 30 يوما.</p><p>توقيع الطرف الأول: ..................   توقيع الطرف الثاني: ..................</p>")),
+    "offer_letter_ar.pdf": ("work_contract", "no", "job offer, Arabic", ar("<h1>الدانة للتموين</h1><p>التاريخ: 20 أغسطس 2026</p><h2>عرض وظيفي</h2><p>الأستاذة مريم حسن المحترمة،\nيسرنا أن نعرض عليك وظيفة مشرفة مطبخ براتب أساسي قدره 310.000 دينار بحريني شهريا. في حال موافقتك يرجى الرد خلال سبعة أيام، وسيتم بعدها إعداد عقد العمل وتوقيعه.</p>")),
+    "supplier_contract_en.pdf": ("work_contract", "no", "contract between two companies", "<h1>Maintenance services agreement</h1><p>This agreement is made on 1 June 2026 between Harbour Property Management (the client) and Al Nakheel Air Conditioning Workshop (the contractor).</p><p>1. Services: quarterly maintenance of 40 air conditioning units.\n2. Fee: BHD 1,200.000 a year, invoiced each quarter.\n3. Term: one year, renewable by agreement.\n4. Either company may end this agreement with 60 days' notice.</p>"),
 }
 
 

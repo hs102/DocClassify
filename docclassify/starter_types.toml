@@ -37,3 +37,51 @@ accept = [
   "It states the person's job title.",
 ]
 reject = ["The document is a job offer, a resignation letter or a payslip."]
+
+[cpr_card]
+name = "CPR card"
+accept = [
+  "The document is a Bahrain identity card (also called a CPR card or smart card).",
+  "It shows a personal number and the holder's name.",
+]
+reject = ["The document is a passport, a driving licence, a visa or residence permit, or a company or student card."]
+
+[cv]
+name = "CV"
+accept = [
+  "The document is a CV or resume in which a person presents their own background to employers.",
+  "It lists the person's work experience or education.",
+]
+reject = ["The document is a cover letter, a reference letter or a job description."]
+
+[work_contract]
+name = "work contract"
+accept = [
+  "The document is an employment contract between an employer and an employee.",
+  "It sets out terms of employment such as the job, wage, working hours, leave or notice.",
+]
+reject = ["The document is a job offer letter, a salary certificate, or a contract between two companies."]
+
+[invoice]
+name = "invoice"
+accept = [
+  "The document is an invoice: a seller asks a buyer to pay for goods or services.",
+  "It shows an invoice number and a total amount due.",
+]
+reject = ["The document is a quotation, a purchase order, a delivery note or a payment receipt."]
+
+[completion_certificate]
+name = "completion certificate"
+accept = [
+  "The document certifies that work, a project or a service has been completed.",
+  "It names the contractor or supplier who did the work.",
+]
+reject = ["The document is a progress report, a contract, a training certificate or an invoice."]
+
+[approval_letter]
+name = "approval letter"
+accept = [
+  "The document is a letter or notice stating that a specific request or application has been approved.",
+  "It names the organisation giving the approval.",
+]
+reject = ["The document is the application itself, a rejection, or a letter saying the request is still being considered."]

@@ -68,7 +68,7 @@ def test_nothing_changes_without_signing_in(console):
     before = console.dump()
     visitor = console.browser()
     for method, path in console_routes(console.app):
-        if path in PUBLIC_POSTS or path.startswith("/static"):
+        if path in PUBLIC_POSTS or path == "/docs" or path.startswith("/static"):  # /docs is public
             continue
         response = request(visitor, method, concrete(path))
         if (method, path) == ("POST", "/types/{key}/test"):
@@ -231,9 +231,12 @@ def test_editor_works_without_javascript_and_keeps_the_key(console):
 
 def test_starter_templates(console):
     shipped = (files("docclassify") / "starter_types.toml").read_text(encoding="utf-8")
-    assert tomllib.loads(shipped) == tomllib.loads((ROOT / "doctypes.toml").read_text(encoding="utf-8"))
+    tested = {}
+    for path in ("samples_bahrain/types.toml", "doctypes.toml"):  # every template has sample documents
+        tested |= tomllib.loads((ROOT / path).read_text(encoding="utf-8"))
+    assert tomllib.loads(shipped).items() <= tested.items()
     owner = console.owner()
-    assert len(type_pages.starter_types()) == 5
+    assert len(type_pages.starter_types()) == 11
     for key, template in doctypes.load(ROOT / "doctypes.toml").items():
         page = owner.get(f"/types/new?template={key}").text
         assert f'value="{key}"' in page and template.accept[0].split(":")[0][:20] in page

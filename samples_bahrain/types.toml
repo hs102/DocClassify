@@ -47,3 +47,24 @@ accept = [
   "It names the organisation giving the approval.",
 ]
 reject = ["The document is the application itself, a rejection, or a letter saying the request is still being considered."]
+
+[cpr_card]
+name = "CPR card"
+accept = [
+  "The document is a Bahrain identity card (also called a CPR card or smart card).",
+  "It shows a personal number and the holder's name.",
+]
+reject = ["The document is a passport, a driving licence, a visa or residence permit, or a company or student card."]
+
+[passport]
+name = "passport"
+accept = ["The document is the photo page of a passport, from any country."]
+reject = ["The document is a national identity card, a driving licence or a visa."]
+
+[work_contract]
+name = "work contract"
+accept = [
+  "The document is an employment contract between an employer and an employee.",
+  "It sets out terms of employment such as the job, wage, working hours, leave or notice.",
+]
+reject = ["The document is a job offer letter, a salary certificate, or a contract between two companies."]

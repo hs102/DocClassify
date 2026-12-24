@@ -24,3 +24,15 @@ approval_en.pdf,approval_letter,yes,English
 approval_ar.pdf,approval_letter,yes,Arabic
 under_review_ar.pdf,approval_letter,no,"still being considered, Arabic"
 rejection_en.jpg,approval_letter,no,"rejection, poor photo"
+cpr_both.jpg,cpr_card,yes,"both languages, poor photo"
+cpr_scan.pdf,cpr_card,yes,front and back on one page
+driving_licence.jpg,cpr_card,no,"driving licence, poor photo"
+company_badge.pdf,cpr_card,no,staff card
+passport_both.jpg,passport,yes,"both languages, poor photo"
+passport_foreign.pdf,passport,yes,passport of a made-up country
+visa_both.pdf,passport,no,entry visa that quotes a passport number
+cpr_as_passport.jpg,passport,no,"identity card, poor photo"
+contract_en.pdf,work_contract,yes,English
+contract_ar.pdf,work_contract,yes,Arabic
+offer_letter_ar.pdf,work_contract,no,"job offer, Arabic"
+supplier_contract_en.pdf,work_contract,no,contract between two companies
