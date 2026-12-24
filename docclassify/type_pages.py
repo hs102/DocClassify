@@ -118,6 +118,7 @@ class TypePages:
             route("/types/{key}/discard", self.discard, method="POST"),
             route("/types/{key}/shadow", self.shadow, method="POST"),
             route("/types/{key}/restore", self.restore, method="POST"),
+            route("/types/{key}/widget", self.widget),
             route("/types/{key}/test", self.test_form),
             route("/types/{key}/test", self.test_file, method="POST", upload=True),
         ]
@@ -227,6 +228,12 @@ class TypePages:
         key, published, draft = self._load(page)
         return self.web.render("test.html", page, key=key, name=(draft or published.doc_type).name,
                                draft=draft, published=published)
+
+    def widget(self, page):
+        """The code a business copies to add the upload widget to its own page."""
+        key, published, draft = self._load(page)
+        return self.web.render("widget.html", page, key=key, name=(published.doc_type if published else draft).name,
+                               published=published, base=self.web.base_url)
 
     async def test_file(self, page):
         """Check one sample file against the draft, or the published version. Returns a table row."""

@@ -7,7 +7,7 @@ import sqlite3
 import threading
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import doctypes
@@ -16,6 +16,9 @@ from .accounts import Accounts
 MODES = ("test", "live")
 
 DEFAULT_PLAN_LIMIT = 1000
+WIDGET_TOKEN_MINUTES = 15
+WIDGET_TOKEN_USES = 10
+MAX_WIDGET_TOKENS = 10_000  # for each API key at once
 
 # One tuple of statements per schema version. Never change one that has shipped; add another.
 MIGRATIONS = (
@@ -85,6 +88,32 @@ MIGRATIONS = (
         "ALTER TABLE checks_new RENAME TO checks",
         "CREATE INDEX checks_by_org ON checks (org_id, created_at)",
     ),
+    # 3: the upload widget.
+    (
+        """CREATE TABLE widget_tokens (
+            hash TEXT PRIMARY KEY, org_id INTEGER NOT NULL REFERENCES organisations(id),
+            api_key_id INTEGER NOT NULL REFERENCES api_keys(id), type_key TEXT NOT NULL, origin TEXT NOT NULL,
+            expires_at TEXT NOT NULL, uses_left INTEGER NOT NULL)""",
+        "CREATE INDEX widget_tokens_by_expiry ON widget_tokens (expires_at)",
+        "CREATE INDEX widget_tokens_by_key ON widget_tokens (api_key_id)",
+        # SQLite cannot change a CHECK, so checks is rebuilt. widget_token has no foreign key: tokens are
+        # deleted once they expire.
+        """CREATE TABLE checks_new (
+            id TEXT PRIMARY KEY, org_id INTEGER NOT NULL REFERENCES organisations(id),
+            api_key_id INTEGER REFERENCES api_keys(id), mode TEXT NOT NULL, type_key TEXT NOT NULL,
+            type_version INTEGER NOT NULL, model TEXT NOT NULL, route TEXT, verdict TEXT, reason_code TEXT,
+            error_code TEXT, shadow INTEGER NOT NULL, duration_ms INTEGER NOT NULL, cost REAL NOT NULL,
+            created_at TEXT NOT NULL,
+            source TEXT NOT NULL DEFAULT 'api' CHECK (source IN ('api', 'console', 'widget')),
+            kept INTEGER NOT NULL DEFAULT 0, widget_token TEXT)""",
+        """INSERT INTO checks_new (id, org_id, api_key_id, mode, type_key, type_version, model, route, verdict,
+            reason_code, error_code, shadow, duration_ms, cost, created_at, source)
+            SELECT id, org_id, api_key_id, mode, type_key, type_version, model, route, verdict,
+            reason_code, error_code, shadow, duration_ms, cost, created_at, source FROM checks""",
+        "DROP TABLE checks",
+        "ALTER TABLE checks_new RENAME TO checks",
+        "CREATE INDEX checks_by_org ON checks (org_id, created_at)",
+    ),
 )
 
 
@@ -92,11 +121,32 @@ class LimitReached(Exception):
     """The organisation has used its checks for this month."""
 
 
+class TokenInvalid(Exception):
+    """The widget token is unknown or expired, or its API key was revoked."""
+
+
+class TooManyTokens(Exception):
+    """The API key has too many widget tokens that have not expired."""
+
+
+class TokenUsedUp(Exception):
+    """The widget token has no uses left."""
+
+
 @dataclass(frozen=True)
 class ApiKey:
     id: int | None  # None for a console test
     org_id: int
     mode: str
+
+
+@dataclass(frozen=True)
+class WidgetToken:
+    hash: str
+    key: ApiKey  # the key that asked for it
+    type_key: str
+    origin: str
+    uses_left: int
 
 
 @dataclass(frozen=True)
@@ -331,30 +381,83 @@ class Store(Accounts):
         return bool(self._rows("SELECT 1 FROM checks WHERE org_id = ? AND source = 'console' LIMIT 1", (org_id,)))
 
     def begin_check(self, *, check_id: str, key: ApiKey, type_key: str, type_version: int, model: str,
-                    shadow: bool, source: str = "api") -> None:
+                    shadow: bool, source: str = "api", widget_token: str | None = None) -> None:
         """Record the check before doing it, so a crash or forced stop cannot lose it.
 
-        Raises LimitReached. Counting and recording share one transaction, so checks arriving
-        together cannot pass the limit.
+        Raises LimitReached, and with `widget_token` (its hash) TokenInvalid or TokenUsedUp. Counting and
+        recording share one transaction, so checks arriving together cannot pass a limit.
         """
         with self._write() as db:
             now = _now()
+            if widget_token:
+                token = db.execute(
+                    "SELECT t.uses_left FROM widget_tokens t JOIN api_keys k ON k.id = t.api_key_id "
+                    "WHERE t.hash = ? AND t.expires_at > ? AND k.revoked_at IS NULL",
+                    (widget_token, now)).fetchone()
+                if not token:
+                    raise TokenInvalid
+                if token[0] < 1:
+                    raise TokenUsedUp
             over = db.execute(
                 "SELECT (SELECT COUNT(*) FROM checks WHERE org_id = o.id AND created_at >= ?) "
                 ">= MIN(COALESCE(o.monthly_limit, o.plan_limit), o.plan_limit) "
                 "FROM organisations o WHERE o.id = ?", (now[:7], key.org_id)).fetchone()[0]
             if over:
                 raise LimitReached
+            if widget_token:
+                db.execute("UPDATE widget_tokens SET uses_left = uses_left - 1 WHERE hash = ?", (widget_token,))
             db.execute("INSERT INTO checks (id, org_id, api_key_id, mode, type_key, type_version, model, "
-                       "error_code, shadow, duration_ms, cost, created_at, source) "
-                       "VALUES (?, ?, ?, ?, ?, ?, ?, 'incomplete', ?, 0, 0, ?, ?)",
+                       "error_code, shadow, duration_ms, cost, created_at, source, widget_token) "
+                       "VALUES (?, ?, ?, ?, ?, ?, ?, 'incomplete', ?, 0, 0, ?, ?, ?)",
                        (check_id, key.org_id, key.id, key.mode, type_key, type_version, model, int(shadow), now,
-                        source))
+                        source, widget_token))
+
+    def create_widget_token(self, key: ApiKey, type_key: str, origin: str) -> tuple[str, str]:
+        """Return the token, which is stored only as a hash, and when it expires. Raises TooManyTokens."""
+        token = f"dcw_{secrets.token_urlsafe(32)}"
+        expires = datetime.now(timezone.utc) + timedelta(minutes=WIDGET_TOKEN_MINUTES)
+        expires_at = expires.isoformat(timespec="milliseconds")
+        with self._write() as db:
+            db.execute("DELETE FROM widget_tokens WHERE expires_at <= ?", (_now(),))
+            if db.execute("SELECT COUNT(*) FROM widget_tokens WHERE api_key_id = ?",
+                          (key.id,)).fetchone()[0] >= MAX_WIDGET_TOKENS:
+                raise TooManyTokens
+            db.execute("INSERT INTO widget_tokens (hash, org_id, api_key_id, type_key, origin, expires_at, "
+                       "uses_left) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                       (_hash(token), key.org_id, key.id, type_key, origin, expires_at, WIDGET_TOKEN_USES))
+        return token, expires_at
+
+    def widget_token(self, token: str) -> WidgetToken | None:
+        """A token that has not expired and whose key is not revoked, even if it has no uses left."""
+        rows = self._rows(
+            "SELECT t.hash, k.id, k.org_id, k.mode, t.type_key, t.origin, t.uses_left FROM widget_tokens t "
+            "JOIN api_keys k ON k.id = t.api_key_id "
+            "WHERE t.hash = ? AND t.expires_at > ? AND k.revoked_at IS NULL", (_hash(token), _now()))
+        if not rows:
+            return None
+        token_hash, key_id, org_id, mode, type_key, origin, uses_left = rows[0]
+        return WidgetToken(token_hash, ApiKey(key_id, org_id, mode), type_key, origin, uses_left)
+
+    def keep_check(self, check_id: str, widget_token: str) -> bool:
+        """The person was warned and used the file anyway. Only for a check made with this token."""
+        with self._write() as db:
+            return bool(db.execute("UPDATE checks SET kept = 1 WHERE id = ? AND widget_token = ? "
+                                   "AND verdict = 'no_match' AND shadow = 0",
+                                   (check_id, widget_token)).rowcount)
+
+    def check_record(self, org_id: int, mode: str, check_id: str) -> dict | None:
+        names = ("id", "mode", "expected_type", "type_version", "source", "shadow", "verdict", "reason_code",
+                 "error_code", "kept", "created_at")
+        rows = self._rows(
+            "SELECT id, mode, type_key, type_version, source, shadow, verdict, reason_code, error_code, kept, "
+            "created_at FROM checks WHERE id = ? AND org_id = ? AND mode = ?", (check_id, org_id, mode))
+        return dict(zip(names, rows[0])) if rows else None
 
     def month_usage(self, org_id: int, month: str) -> list[dict]:
-        """Counts for one UTC month (YYYY-MM). The channel is live, test or console."""
+        """Counts for one UTC month (YYYY-MM). The channel is live or test for the API,
+        and otherwise the source: widget or console."""
         rows = self._rows(
-            "SELECT substr(created_at, 1, 10), type_key, CASE source WHEN 'console' THEN 'console' ELSE mode END, "
+            "SELECT substr(created_at, 1, 10), type_key, CASE source WHEN 'api' THEN mode ELSE source END, "
             "COALESCE(verdict, error_code), COUNT(*) FROM checks WHERE org_id = ? AND created_at >= ? "
             "AND created_at < ? GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3, 4",
             (org_id, month, month + "~"))  # "~" sorts after every day of the month

@@ -4,7 +4,7 @@ DocClassify checks that an uploaded document is the type a business asked for, w
 
 A business describes its document types in plain language, such as what counts as a salary slip or a bank statement. Its portal then sends us the expected type and the file, and gets back a verdict with a reason it can show the user.
 
-> **Status: early development.** The model test tool, the core API and the customer console run locally. There is no upload widget or hosted service yet, and the API may change.
+> **Status: early development.** The model test tool, the core API and the customer console run locally. The upload widget is new and there is no hosted service yet, and the API may change.
 
 ## How it will work
 
@@ -117,6 +117,26 @@ To change the logo, put your own files in `docclassify/static/` under the same n
 
 For anything but local use, serve the console over HTTPS and set `DOCCLASSIFY_BASE_URL` to its address. Behind a reverse proxy, also set `FORWARDED_ALLOW_IPS` to the proxy's address. Otherwise all visitors look like one, and a few wrong passwords can block everyone's sign-in.
 
+### Upload widget
+
+The widget checks a file while the person is still on the upload page, and warns them if it looks like the wrong document. It never blocks an upload. The **Widget** tab of each document type in the console has the code to copy.
+
+To try it, create a key in the console and start the pretend portal in a second terminal, then open http://127.0.0.1:8780:
+
+```
+$env:DOCCLASSIFY_API_KEY = "YOUR_KEY"
+uv run python examples/widget_portal.py
+```
+
+| Request | Made by | Does |
+|---|---|---|
+| `POST /v1/widget-tokens` | Your server, with the API key | Returns a token for one document type and one website: 15 minutes, 10 checks |
+| `POST /v1/widget/checks` | The browser, with the token | Checks the file |
+| `POST /v1/widget/checks/{id}/keep` | The browser, with the token | Records that the person chose "Use it anyway" |
+| `GET /v1/checks/{id}` | Your server, with the API key | Returns the result, and `kept` |
+
+How it works and why: [docs/WIDGET.md](docs/WIDGET.md).
+
 ### Errors
 
 Errors look like `{"error": {"code": "locked", "message": "..."}}`.
@@ -125,12 +145,14 @@ Errors look like `{"error": {"code": "locked", "message": "..."}}`.
 |---|---|---|
 | 400 | `invalid_request` | The form is missing `expected_type` or `file` |
 | 401 | `invalid_api_key` | The key is missing, wrong or revoked |
+| 401, 403 | `invalid_token`, `wrong_origin` | Widget only: the token is wrong or expired, or was made for another website |
 | 404 | `unknown_document_type` | You have not published that type |
 | 404, 405 | `not_found`, `method_not_allowed` | Wrong address or method |
 | 408 | `too_slow` | The file took more than 2 minutes to arrive |
 | 411, 413 | `length_required`, `too_large` | No `Content-Length`, or over 10 MB |
 | 422 | `blank`, `blurry`, `locked`, `corrupt`, `unsupported`, `too_large`, `too_many_pages`, `timed_out` | We could not read the file; the message is safe to show the user |
 | 429 | `too_many_requests` | More than 8 checks at once; wait for `Retry-After` and try again |
+| 429 | `token_used_up` | Widget only: the token has done its 10 checks |
 | 429 | `monthly_limit_reached` | This month's checks are used up; an owner can see the limit in the console |
 | 500, 503 | `internal_error`, `model_unavailable`, `service_unavailable` | Our problem, not the user's |
 

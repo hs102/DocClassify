@@ -21,7 +21,7 @@ FORM_SECONDS = 30
 UPLOAD_SECONDS = 120  # files are several MB and phones are slow
 MAX_FORM_BYTES = 256 * 1024  # 40 rules of 500 characters, percent-encoded
 CONSOLE_PATHS = {"", "login", "logout", "invite", "reset", "types", "keys", "usage", "usage.csv", "team", "static"}
-NOT_CONSOLE = {"v1", "health", "openapi.json"}
+NOT_CONSOLE = {"v1", "health", "openapi.json", "widget.js"}
 HEADERS = [
     (b"content-security-policy", b"default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; "
                                  b"base-uri 'none'; form-action 'self'; frame-ancestors 'none'"),

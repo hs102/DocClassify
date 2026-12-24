@@ -170,6 +170,15 @@ tbody tr:hover .tag, tbody tr:hover code { background: var(--press); }
 .todo a::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .todo span { display: block; color: var(--dim); font-size: 13px; }
 
+/* Code to copy */
+h3 { font-size: 12px; font-weight: 500; color: var(--dim); }
+.code { margin-top: 12px; border: 1px solid var(--edge); border-radius: 10px; background: var(--sub); overflow: hidden; }
+.code .headline { align-items: center; min-height: 34px; padding: 4px 6px 4px 14px; border-bottom: 1px solid var(--edge); }
+pre { margin: 0; padding: 12px 14px; overflow-x: auto; font: 12px/19px ui-monospace, "Cascadia Mono", Consolas, monospace; }
+pre:focus-visible { outline-offset: -2px; }
+p code { padding: 1px 5px; border-radius: 5px; background: var(--sub); }
+.inset { margin-inline: 0; }
+
 /* Forms */
 button, .button, input, select, textarea { font: inherit; color: inherit; border-radius: var(--r); }
 button, .button { display: inline-flex; align-items: center; min-height: 32px; padding: 4px 13px; cursor: pointer;
@@ -216,6 +225,7 @@ legend { padding: 0; font-weight: 600; }
 .names { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 4px 16px; margin-bottom: 24px; }
 .names > div { display: grid; gap: 6px; align-content: start; }
 .facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 16px; }
+p + .facts { margin-top: 10px; }
 .facts dt { color: var(--dim); }
 .versions { list-style: none; padding: 0; }
 .versions li + li { border-top: 1px solid var(--line); }

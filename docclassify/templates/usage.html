@@ -6,7 +6,7 @@
   <label class="vh" for="month">Month (UTC)</label>
   <select id="month" name="month">{% for option in months %}<option{% if option == month %} selected{% endif %}>{{ option }}</option>{% endfor %}</select>
   <label class="vh" for="source">Source</label>
-  <select id="source" name="source">{% for option in channels %}<option value="{{ option }}"{% if option == channel %} selected{% endif %}>{{ {"all": "All sources", "live": "Live API", "test": "Test API", "console": "Console tests"}[option] }}</option>{% endfor %}</select>
+  <select id="source" name="source">{% for option in channels %}<option value="{{ option }}"{% if option == channel %} selected{% endif %}>{{ {"all": "All sources", "live": "Live API", "test": "Test API", "widget": "Upload widget", "console": "Console tests"}[option] }}</option>{% endfor %}</select>
   <button class="quiet">Show</button>
 </form>
 {% endblock %}

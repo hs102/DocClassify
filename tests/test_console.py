@@ -400,3 +400,13 @@ def test_odd_months_are_a_bad_request(console):
 @pytest.mark.parametrize("highest, scale", [(0, 2), (1, 2), (3, 4), (17, 20), (192, 200), (1601, 2000)])
 def test_the_chart_ends_on_a_round_number(highest, scale):
     assert console_pages._scale(highest) == scale
+
+
+def test_the_widget_page_shows_code_for_this_type(console):
+    console.publish()
+    page = console.member().get("/types/salary_slip/widget").text
+    assert "data-docclassify=&#34;salary_slip&#34;" in page and "http://127.0.0.1:8000/widget.js" in page
+    assert "Publish this type first" not in page and "style=" not in page
+    console.draft(key="lease", name="lease")
+    assert "Publish this type first" in console.member().get("/types/lease/widget").text
+    assert console.member().get("/types/missing/widget").status_code == 404

@@ -67,7 +67,7 @@ def test_a_phase_1_database_is_upgraded_without_losing_anything(tmp_path):
     Store(path).close()
     store = Store(path)  # opening it again changes nothing
     with sqlite3.connect(path) as db:
-        assert db.execute("PRAGMA user_version").fetchone() == (2,)
+        assert db.execute("PRAGMA user_version").fetchone() == (3,)
         assert db.execute("PRAGMA foreign_key_check").fetchall() == []
         for table, rows in before.items():
             columns = len(rows[0])

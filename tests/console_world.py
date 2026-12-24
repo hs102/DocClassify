@@ -99,7 +99,7 @@ def console_routes(app):
     found = []
     for route in app.routes:
         path = getattr(route, "path", "")
-        if path and not path.startswith(("/v1", "/health", "/openapi")):
+        if path and not path.startswith(("/v1", "/health", "/openapi", "/widget.js")):
             found += [(method, path) for method in route.methods - {"HEAD"}]
     return found
 

@@ -1,0 +1,76 @@
+{% extends "layout.html" %}
+{% macro code(id, label, text) %}
+<div class="code">
+  <div class="headline"><h3>{{ label }}</h3><button type="button" class="plain" data-copy="{{ id }}" hidden>Copy</button></div>
+  <pre id="{{ id }}" tabindex="0" role="region" aria-label="{{ label }}">{{ text }}</pre>
+</div>
+{% endmacro %}
+{% block title %}Widget for {{ name }}{% endblock %}
+{% block heading %}<a class="crumb" href="/types">Document types</a> <span class="crumb">/</span> {{ name|cap }}{% endblock %}
+{% block tabs %}{% set tab = "widget" %}{% include "_tabs.html" %}{% endblock %}
+{% block content %}
+{% if not published %}<p class="banner warn inset" role="status"><strong>Publish this type first.</strong> The widget uses the published version, and there is none yet. <a href="/types/{{ key }}">Go to the rules</a></p>{% endif %}
+<div class="two">
+<div class="col">
+  <section class="panel">
+    <h2>1. Add it to your upload page</h2>
+    <p class="dim">Keep your own form and file field. The widget checks the file as soon as it is chosen and shows the result under the field.</p>
+    {{ code("page", "Your page", '<script src="' ~ base ~ '/widget.js" defer></script>
+
+<input type="file" name="document"
+       data-docclassify="' ~ key ~ '"
+       data-token-url="/docclassify-token">') }}
+  </section>
+  <section class="panel">
+    <h2>2. Add one route to your server</h2>
+    <p class="dim">It gives the page a pass that lasts 15 minutes. Your API key stays on your server, because anything in a page can be copied. Only answer people who are signed in to your site.</p>
+    {{ code("python", "Python (Flask)", '@app.get("/docclassify-token")
+@login_required
+def docclassify_token():
+    response = requests.post(
+        "' ~ base ~ '/v1/widget-tokens",
+        headers={"Authorization": f"Bearer {os.environ[\'DOCCLASSIFY_API_KEY\']}"},
+        json={"document_type": "' ~ key ~ '", "origin": "https://your-site.example"},
+        timeout=5,
+    )
+    return response.json(), response.status_code') }}
+    {{ code("node", "Node (Express)", 'app.get("/docclassify-token", requireLogin, async (req, res) => {
+  const response = await fetch("' ~ base ~ '/v1/widget-tokens", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${process.env.DOCCLASSIFY_API_KEY}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ document_type: "' ~ key ~ '", origin: "https://your-site.example" }),
+  });
+  res.status(response.status).json(await response.json());
+});') }}
+  </section>
+  <section class="panel">
+    <h2>3. Read the result on your server</h2>
+    <p class="dim">Your form also sends the id of the check, as <code>document_check</code>. Look it up with your API key instead of trusting the page. <code>kept</code> is true if the person was warned and chose to use the file anyway. No id means the file was not checked, so treat it as you do today. If you must be certain, also send the final file to <code>/v1/checks</code> from your server: a page can check one file and send another.</p>
+    {{ code("read", "Request", 'GET ' ~ base ~ '/v1/checks/{id}
+Authorization: Bearer YOUR_API_KEY') }}
+  </section>
+</div>
+<div class="col">
+  <section class="panel">
+    <h2>What people see</h2>
+    <p class="dim">A good document gets a short "Looks right". A wrong one gets the reason, and they can choose another file or use it anyway. If we are slow or down, they see nothing and the upload works as usual.</p>
+  </section>
+  <section class="panel">
+    <h2>Make it yours</h2>
+    <p class="dim">Add these to the file field.</p>
+    <dl class="facts">
+      <dt><code>data-color</code></dt><dd>Your colour, like #0067ba</dd>
+      <dt><code>data-theme</code></dt><dd>light or dark</dd>
+      <dt><code>data-text-match</code></dt><dd>Your own wording. The same goes for checking, review, no-match, choose and keep</dd>
+    </dl>
+  </section>
+  <section class="panel">
+    <h2>Before you go live</h2>
+    <p class="dim">Files go from the browser to DocClassify, are checked and are not kept. Say so in your privacy notice. Every check counts towards the monthly limit.{% if session.role == "owner" %} You need an <a href="/keys">API key</a>.{% else %} Ask an owner for an API key.{% endif %}</p>
+  </section>
+</div>
+</div>
+{% endblock %}

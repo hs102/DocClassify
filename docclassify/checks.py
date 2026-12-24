@@ -8,6 +8,7 @@ import threading
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 from starlette.concurrency import run_in_threadpool
@@ -16,11 +17,14 @@ from starlette.requests import Request
 from . import files, verdict
 from .models import Client, ModelError
 from .sandbox import SandboxError
-from .store import ApiKey, LimitReached, Store, StoredType
+from .store import ApiKey, LimitReached, Store, StoredType, TokenInvalid, TokenUsedUp
 
 MAX_REQUEST_BYTES = files.MAX_BYTES + 64 * 1024
 MAX_CHECKS = 16  # at once, for everyone; each uses a worker process
 MAX_CHECKS_PER_ORG = 8  # at once, so one customer cannot hold up the others
+MAX_WIDGET_CHECKS_PER_ORG = 5  # of those, so visitors cannot hold up the customer's own servers
+MAX_WIDGET_UPLOADS_PER_ORG = 20  # files still arriving, each up to 10 MB of memory
+MAX_WIDGET_UPLOADS_PER_TOKEN = 2
 RETRY_AFTER = {"Retry-After": "30"}
 
 FILE_MESSAGES = {
@@ -48,6 +52,14 @@ class ApiError(Exception):
 INTERNAL_ERROR = (500, "internal_error", "Something went wrong on our side.")
 
 
+def token_used_up() -> ApiError:
+    return ApiError(429, "token_used_up", "This token has no checks left. Get a new one.")
+
+
+def invalid_token() -> ApiError:
+    return ApiError(401, "invalid_token", "A valid widget token is required.", {"WWW-Authenticate": "Bearer"})
+
+
 def check_length(request: Request, limit: int = MAX_REQUEST_BYTES,
                  message: str = FILE_MESSAGES["too_large"]) -> None:
     """Refuse a body that is too big before reading any of it."""
@@ -62,25 +74,25 @@ def check_length(request: Request, limit: int = MAX_REQUEST_BYTES,
 
 
 class Slots:
-    """Counts each organisation's checks in progress, including shadow checks still waiting."""
+    """Counts what is in progress for each organisation or token, including shadow checks still waiting."""
 
     def __init__(self, limit: int):
         self._limit = limit
         self._used = Counter()
         self._lock = threading.Lock()
 
-    def take(self, org_id: int) -> None:
+    def take(self, key: int | str) -> None:
         with self._lock:
-            if self._used[org_id] >= self._limit:
+            if self._used[key] >= self._limit:
                 raise ApiError(429, "too_many_requests", "Too many checks at once. Please try again shortly.",
                                {"Retry-After": "2"})
-            self._used[org_id] += 1
+            self._used[key] += 1
 
-    def release(self, org_id: int) -> None:
+    def release(self, key: int | str) -> None:
         with self._lock:
-            self._used[org_id] -= 1
-            if not self._used[org_id]:
-                del self._used[org_id]
+            self._used[key] -= 1
+            if not self._used[key]:
+                del self._used[key]
 
 
 @dataclass(frozen=True)
@@ -147,17 +159,56 @@ class Checker:
     def __init__(self, store: Store, reader, client: Client, model: str):
         self.store, self.reader, self.client, self.model = store, reader, client, model
         self.slots = Slots(MAX_CHECKS_PER_ORG)
+        self.widget_slots = Slots(MAX_WIDGET_CHECKS_PER_ORG)
+        self.org_uploads = Slots(MAX_WIDGET_UPLOADS_PER_ORG)
+        self.token_uploads = Slots(MAX_WIDGET_UPLOADS_PER_TOKEN)
         # Separate from the threads that authenticate, so slow checks cannot block other requests.
         self.pool = ThreadPoolExecutor(MAX_CHECKS, thread_name_prefix="check")
 
-    async def begin(self, check: Check, type_key: str, source: str, shadow: bool) -> None:
-        """Count the check against the monthly limit and record it, before doing it."""
+    def take(self, org_id: int, widget: bool = False) -> None:
+        """Take a place for a check. Give it back with release()."""
+        if widget:
+            self.widget_slots.take(org_id)
+        try:
+            self.slots.take(org_id)
+        except ApiError:
+            if widget:
+                self.widget_slots.release(org_id)
+            raise
+
+    def release(self, org_id: int, widget: bool = False) -> None:
+        self.slots.release(org_id)
+        if widget:
+            self.widget_slots.release(org_id)
+
+    @contextmanager
+    def widget_upload(self, org_id: int, token: str):
+        """Hold a place while a widget's file arrives. A check's place is taken only after that, because
+        anyone with a token can send a file as slowly as they like."""
+        self.token_uploads.take(token)
+        try:
+            self.org_uploads.take(org_id)
+            try:
+                yield
+            finally:
+                self.org_uploads.release(org_id)
+        finally:
+            self.token_uploads.release(token)
+
+    async def begin(self, check: Check, type_key: str, source: str, shadow: bool,
+                    widget_token: str | None = None) -> None:
+        """Count the check against the monthly limit, and the token if any, and record it, before doing it."""
         try:
             await run_in_threadpool(
                 self.store.begin_check, check_id=check.id, key=check.key, type_key=type_key,
-                type_version=check.type.version, model=self.model, shadow=shadow, source=source)
+                type_version=check.type.version, model=self.model, shadow=shadow, source=source,
+                widget_token=widget_token)
         except LimitReached:
             raise ApiError(429, "monthly_limit_reached", LIMIT_MESSAGE) from None
+        except TokenInvalid:
+            raise invalid_token() from None
+        except TokenUsedUp:
+            raise token_used_up() from None
 
     async def run(self, check: Check, data: bytes) -> Outcome:
         return await asyncio.get_running_loop().run_in_executor(

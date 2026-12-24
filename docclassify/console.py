@@ -16,7 +16,7 @@ from .checks import ApiError
 from .store import MODES
 from .web import Page, Web, templates
 
-CHANNELS = ("all", "live", "test", "console")
+CHANNELS = ("all", "live", "test", "widget", "console")
 MONTHS_OFFERED = 24
 HIGH_SHARE, ENOUGH_CHECKS = 0.15, 20  # when to point out a type's results
 NOT_FOUND = (404, "not_found", "There is nothing at this address.")
