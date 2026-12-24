@@ -1,13 +1,16 @@
 """The test page's upload, the monthly limit, and keeping documents out of storage and logs."""
+import asyncio
 import logging
 import tempfile
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
+import httpx
 import pytest
 
-from console_world import outcome_of
-from docclassify import api, files, models
+from console_world import BASE, add_user, outcome_of
+from docclassify import api, files, models, web
+from docclassify.checks import Slots
 from docclassify.sandbox import SandboxError
 from docclassify.store import ApiKey, LimitReached, Store
 from test_api import FILE_NAME, SECRET
@@ -239,3 +242,73 @@ def test_owners_set_the_limit_within_the_plan(console, owner):
     assert owner.post("/usage/limit", {"limit": ""}).status_code == 303
     assert console.store.limits(console.org) == (2000, None, 2000)  # follows the plan again
     assert console.store.limits(console.other) == (1000, None, 1000)
+
+
+@pytest.fixture
+def slots(monkeypatch):
+    """The slot counters that uploads took from."""
+    used, take = [], Slots.take
+    monkeypatch.setattr(Slots, "take", lambda self, org: used.append(self) or take(self, org))
+    return used
+
+
+def upload_of(browser):
+    """(headers, body) of a test upload, to be sent piece by piece."""
+    request = httpx.Request("POST", BASE, data={"expected": "match"}, files={"file": (FILE_NAME, SECRET.encode())})
+    body = request.read()
+    return {"content-type": request.headers["content-type"], "content-length": str(len(body)),
+            "x-csrf-token": browser.csrf}, body
+
+
+@pytest.mark.parametrize("change", ["disable", "demote", "sign_out"])
+def test_access_is_checked_again_after_the_file_arrives(console, owner, slots, monkeypatch, change):
+    """A file sent slowly must not outlive the sender's rights."""
+    add_user(console.store, console.org, "second@acme.test")
+    read = []
+    monkeypatch.setattr(console.reader, "read", read.append)
+    headers, data = upload_of(owner)
+
+    def body():
+        yield data[:20]
+        if change == "disable":
+            console.store.disable_user(console.org, console.owner_id)
+        elif change == "demote":
+            console.store.set_role(console.org, console.owner_id, "member")
+        else:
+            console.store.delete_session(owner.http.cookies["session"])
+        yield data[20:]
+
+    response = owner.http.post("/types/salary_slip/test", content=body(), headers=headers)
+    assert response.status_code == 403 and 'data-code="access_changed"' in response.text
+    assert console.sql("SELECT * FROM checks") == []
+    assert read == [] and console.client.calls == 0
+    assert slots and not slots[0]._used
+
+
+def test_a_file_that_never_finishes_arriving(console, owner, slots, monkeypatch):
+    monkeypatch.setattr(web, "UPLOAD_SECONDS", 0.2, raising=False)
+    headers, data = upload_of(owner)
+    headers |= {"host": BASE.removeprefix("http://"), "cookie": f"session={owner.http.cookies['session']}"}
+    scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST",
+             "scheme": "http", "path": "/types/salary_slip/test", "raw_path": b"/types/salary_slip/test",
+             "root_path": "", "query_string": b"", "client": ("127.0.0.1", 50000), "server": ("127.0.0.1", 8000),
+             "headers": [(name.encode(), value.encode()) for name, value in headers.items()]}
+    sent, parts = [], [data[:20]]
+
+    async def receive():
+        if parts:
+            return {"type": "http.request", "body": parts.pop(), "more_body": True}
+        await asyncio.Event().wait()  # the rest never comes
+
+    async def send(message):
+        sent.append(message)
+
+    async def call():
+        async with asyncio.timeout(10):  # so a missing limit fails the test instead of hanging it
+            await console.app(scope, receive, send)
+
+    asyncio.run(call())
+    assert sent[0]["status"] == 408
+    assert b'data-code="too_slow"' in b"".join(m.get("body", b"") for m in sent)
+    assert console.sql("SELECT * FROM checks") == []
+    assert slots and not slots[0]._used

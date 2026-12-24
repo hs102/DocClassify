@@ -126,6 +126,7 @@ Errors look like `{"error": {"code": "locked", "message": "..."}}`.
 | 401 | `invalid_api_key` | The key is missing, wrong or revoked |
 | 404 | `unknown_document_type` | You have not published that type |
 | 404, 405 | `not_found`, `method_not_allowed` | Wrong address or method |
+| 408 | `too_slow` | The file took more than 2 minutes to arrive |
 | 411, 413 | `length_required`, `too_large` | No `Content-Length`, or over 10 MB |
 | 422 | `blank`, `blurry`, `locked`, `corrupt`, `unsupported`, `too_large`, `too_many_pages`, `timed_out` | We could not read the file; the message is safe to show the user |
 | 429 | `too_many_requests` | More than 8 checks at once; wait for `Retry-After` and try again |

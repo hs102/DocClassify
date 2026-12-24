@@ -182,20 +182,22 @@ class Store(Accounts):
             return db.execute("INSERT INTO organisations (name, created_at) VALUES (?, ?)",
                               (name.strip(), _now())).lastrowid
 
-    def create_key(self, org_id: int, mode: str, name: str = "") -> tuple[int, str]:
+    def create_key(self, org_id: int, mode: str, name: str = "", *, by: int | None = None) -> tuple[int, str]:
         """Return the key's id and the key itself, which cannot be recovered later."""
         if mode not in MODES:
             raise ValueError("The mode is test or live")
         self._require_org(org_id)
         key = f"dc_{mode}_{secrets.token_urlsafe(32)}"
         with self._write() as db:
+            self._require_owner(db, org_id, by)
             row = db.execute("INSERT INTO api_keys (org_id, mode, hash, prefix, created_at, name) "
                              "VALUES (?, ?, ?, ?, ?, ?)", (org_id, mode, _hash(key), key[:12], _now(), name))
             return row.lastrowid, key
 
-    def revoke_key(self, key_id: int, org_id: int | None = None) -> None:
+    def revoke_key(self, key_id: int, org_id: int | None = None, *, by: int | None = None) -> None:
         """Give org_id to limit this to that organisation's keys."""
         with self._write() as db:
+            self._require_owner(db, org_id, by)
             done = db.execute("UPDATE api_keys SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL "
                               "AND org_id = COALESCE(?, org_id)", (_now(), key_id, org_id)).rowcount
         if not done:
@@ -312,9 +314,10 @@ class Store(Accounts):
         with self._write() as db:
             db.execute("UPDATE organisations SET plan_limit = ? WHERE id = ?", (limit, org_id))
 
-    def set_monthly_limit(self, org_id: int, limit: int | None) -> None:
+    def set_monthly_limit(self, org_id: int, limit: int | None, *, by: int | None = None) -> None:
         """None means the same as the plan limit."""
         with self._write() as db:
+            self._require_owner(db, org_id, by)
             plan = db.execute("SELECT plan_limit FROM organisations WHERE id = ?", (org_id,)).fetchone()[0]
             if limit is not None and not 0 <= limit <= plan:
                 raise ValueError(f"Choose a number from 0 to {plan}, the limit of your plan")

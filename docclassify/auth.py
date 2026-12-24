@@ -6,7 +6,6 @@ import ipaddress
 import os
 import threading
 import time
-from collections import OrderedDict
 
 MIN_PASSWORD = 12
 MAX_PASSWORD = 1024
@@ -71,42 +70,56 @@ def _network(address: str) -> str:
 
 
 class Throttle:
-    """Limits login attempts for each email and each client address. In memory, and bounded."""
+    """Limits login attempts for each email and each client address. In memory.
 
-    def __init__(self, per_email: int = 5, per_address: int = 20, window: float = 900, size: int = 10_000,
+    Tries are counted in a fixed number of slots, picked by a hash with a secret key, so nobody's count
+    is ever dropped to make room for another. Names can share a slot, so each has one in every row and
+    is blocked only when all of them are full. A flood can then block a few people by chance, but
+    never lets anyone guess more often.
+    """
+    ROWS = 3
+
+    def __init__(self, per_email: int = 5, per_address: int = 20, window: float = 900, size: int = 2**16,
                  clock=time.monotonic):
         self._limits = {"email": per_email, "address": per_address}
         self._window, self._size, self._clock = window, size, clock
-        self._tries: OrderedDict[tuple[str, str], list[float]] = OrderedDict()
+        self._key = os.urandom(32)
+        self._tries: dict[tuple[str, int, int], list[float]] = {}
+        self._swept = clock()
         self._lock = threading.Lock()
 
     def attempt(self, email: str, address: str) -> bool:
         """Count an attempt and say whether it may go ahead. Refused attempts are not counted."""
-        keys = [("email", email[:254]), ("address", _network(address))]
+        names = [self._slots("email", email[:254]), self._slots("address", _network(address))]
         with self._lock:
             now = self._clock()
-            recent = {key: [t for t in self._tries.get(key, ()) if now - t < self._window] for key in keys}
-            if any(len(recent[key]) >= self._limits[key[0]] for key in keys):
+            if now - self._swept >= self._window:
+                self._tries = {slot: tries for slot, tries in self._tries.items() if now - tries[-1] < self._window}
+                self._swept = now
+            recent = {slot: [t for t in self._tries.get(slot, ()) if now - t < self._window]
+                      for slots in names for slot in slots}
+            if any(all(len(recent[slot]) >= self._limits[slot[0]] for slot in slots) for slots in names):
                 return False
-            for key in keys:
-                self._tries[key] = [*recent[key], now]
-                self._tries.move_to_end(key)
-            while len(self._tries) > self._size:
-                # Forget the oldest that is not blocked, so a flood cannot unblock an account.
-                del self._tries[next((key for key, tries in self._tries.items()
-                                      if len(tries) < self._limits[key[0]]), next(iter(self._tries)))]
+            for slot, tries in recent.items():
+                self._tries[slot] = [*tries, now][-self._limits[slot[0]]:]
             return True
+
+    def _slots(self, kind: str, name: str) -> list[tuple[str, int, int]]:
+        digest = hashlib.blake2b(f"{kind} {name}".encode("utf-8", "surrogatepass"), key=self._key).digest()
+        return [(kind, row, int.from_bytes(digest[8 * row:8 * row + 8]) % self._size) for row in range(self.ROWS)]
 
     def succeeded(self, email: str, address: str) -> None:
         """A right password does not count against anyone."""
+        self.clear(email)
         with self._lock:
-            self._tries.pop(("email", email[:254]), None)
-            if tries := self._tries.get(("address", _network(address))):
-                tries.pop()
+            for slot in self._slots("address", _network(address)):
+                if tries := self._tries.pop(slot, [])[:-1]:
+                    self._tries[slot] = tries
 
     def clear(self, email: str) -> None:
         with self._lock:
-            self._tries.pop(("email", email[:254]), None)
+            for slot in self._slots("email", email[:254]):
+                self._tries.pop(slot, None)
 
     def __len__(self) -> int:
         return len(self._tries)

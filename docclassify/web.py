@@ -18,6 +18,7 @@ from .accounts import SESSION_DAYS, Session
 from .checks import ApiError, Checker, check_length
 
 FORM_SECONDS = 30
+UPLOAD_SECONDS = 120  # files are several MB and phones are slow
 MAX_FORM_BYTES = 256 * 1024  # 40 rules of 500 characters, percent-encoded
 CONSOLE_PATHS = {"", "login", "logout", "invite", "reset", "types", "keys", "usage", "usage.csv", "team", "static"}
 NOT_CONSOLE = {"v1", "health", "openapi.json"}
@@ -159,6 +160,13 @@ class Web:
             return
         raise ApiError(403, "bad_origin", "This request came from another website, so it was refused.")
 
+    async def check_access(self, page: Page) -> None:
+        """Call once a body has arrived. It can be sent slowly on purpose, and someone disabled, demoted or
+        signed out meanwhile must not finish what they started."""
+        now = await run_in_threadpool(self.store.session, page.request.cookies.get(self.cookie))
+        if now != page.session:
+            raise ApiError(403, "access_changed", "Your access has changed. Reload the page.")
+
     def route(self, path: str, handler, *, method: str = "GET", public: bool = False, owner: bool = False,
               upload: bool = False) -> Route:
         """Wrap a handler with the checks, in order: sign-in, origin, role, size, CSRF token.
@@ -193,11 +201,7 @@ class Web:
                         except TimeoutError:
                             raise ApiError(408, "too_slow", "The form took too long to arrive.") from None
                     if session:
-                        # The body can be sent slowly on purpose. Someone disabled or demoted meanwhile
-                        # must not finish what they started.
-                        now = await run_in_threadpool(self.store.session, token)
-                        if now != session:
-                            raise ApiError(403, "access_changed", "Your access has changed. Reload the page.")
+                        await self.check_access(page)
                     sent = sent or page.field("csrf")
                 if session and not (sent and hmac.compare_digest(sent.encode(), session.csrf.encode())):
                     raise ApiError(403, "bad_csrf_token", "This page is out of date. Reload it and try again.")

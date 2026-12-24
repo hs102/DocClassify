@@ -179,11 +179,12 @@ def test_the_throttle_forgets_and_stays_small():
     now = [0.0]
     throttle = auth.Throttle(per_email=2, per_address=1000, window=10, size=50, clock=lambda: now[0])
     assert throttle.attempt("a", "x") and throttle.attempt("a", "x") and not throttle.attempt("a", "x")
-    now[0] = 11
-    assert throttle.attempt("a", "x")
     for i in range(500):
         throttle.attempt(f"{i}" * 500, f"address{i}")
-    assert len(throttle) <= 50
+    assert len(throttle) <= 2 * 3 * 50  # two kinds, three rows
+    now[0] = 11
+    assert throttle.attempt("a", "x")
+    assert len(throttle) == 2 * 3  # the old tries are gone
 
 
 def test_successful_logins_do_not_count(console):
@@ -373,7 +374,25 @@ def test_a_flood_cannot_unblock_an_account():
     assert [throttle.attempt("victim", "1.1.1.1") for _ in range(3)] == [True, True, False]
     for i in range(200):
         throttle.attempt(f"user{i}", f"2.2.2.{i}")
-    assert len(throttle) <= 20 and not throttle.attempt("victim", "3.3.3.3")
+    assert not throttle.attempt("victim", "3.3.3.3")
+
+
+def test_other_logins_never_reset_the_count():
+    """Not even with one between every two guesses, whatever was tried before."""
+    throttle = auth.Throttle(per_email=5, per_address=1000, size=500)
+    guesses = 0
+    for i in range(3000):
+        throttle.attempt(f"user{i // 5}", f"2.2.{i // 250}.{i % 250}")
+        if i % 10 == 0:
+            guesses += throttle.attempt("victim", f"1.1.1.{i % 250}")
+    assert guesses <= 5
+
+
+def test_a_flood_rarely_blocks_anyone_else():
+    throttle = auth.Throttle()
+    for i in range(10_000):
+        throttle.attempt(f"user{i // 5}", f"2.{i // 60_000}.{i // 250}.{i % 250}")
+    assert sum(not throttle.attempt(f"real{i}", f"3.3.{i // 250}.{i % 250}") for i in range(1000)) <= 5
 
 
 def test_an_ipv6_network_counts_as_one_address():

@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from docclassify import api, doctypes, files, models
+from docclassify import api, doctypes, files, models, web
 from docclassify.sandbox import Sandbox, SandboxError
 from docclassify.store import Store
 
@@ -396,3 +396,46 @@ def test_failed_requests_give_their_slot_back(world):
 def test_no_pages_with_scripts_from_other_sites(world, path):
     response = world.http.get(path)
     assert response.status_code == 404 and "content-security-policy" in response.headers
+
+
+def test_a_key_revoked_while_the_file_arrives(world):
+    request = world.http.build_request("POST", "/v1/checks", data={"expected_type": "salary_slip"},
+                                       files={"file": (FILE_NAME, SECRET.encode())},
+                                       headers={"Authorization": f"Bearer {world.key}"})
+    data = request.read()
+
+    def body():
+        yield data[:20]
+        world.store.revoke_key(world.key_id)
+        yield data[20:]
+
+    assert error_of(world.http.post("/v1/checks", content=body(), headers=dict(request.headers))) == (
+        401, "invalid_api_key")
+    assert world.records() == []
+
+
+def test_a_file_that_never_finishes_arriving(world, monkeypatch):
+    monkeypatch.setattr(web, "UPLOAD_SECONDS", 0.2)
+    sent, parts = [], [b"--x\r\n"]
+
+    async def receive():
+        if parts:
+            return {"type": "http.request", "body": parts.pop(), "more_body": True}
+        await asyncio.Event().wait()  # the rest never comes
+
+    async def send(message):
+        sent.append(message)
+
+    async def call():
+        async with asyncio.timeout(10):  # so a missing limit fails the test instead of hanging it
+            await world.app({
+                "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "POST",
+                "scheme": "http", "path": "/v1/checks", "raw_path": b"/v1/checks", "query_string": b"",
+                "root_path": "", "server": ("test", 80), "client": ("test", 1),
+                "headers": [(b"authorization", f"Bearer {world.key}".encode()), (b"content-length", b"100"),
+                            (b"content-type", b"multipart/form-data; boundary=x")]}, receive, send)
+
+    asyncio.run(call())
+    assert sent[0]["status"] == 408 and b'"too_slow"' in sent[1]["body"]
+    assert world.records() == []
+    assert world.check().status_code == 200

@@ -2,6 +2,7 @@
 
 The test upload follows the API's rule: file names and content are never logged or stored.
 """
+import asyncio
 import hashlib
 import re
 import secrets
@@ -13,7 +14,7 @@ from importlib.resources import files
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
-from . import doctypes, verdict
+from . import doctypes, verdict, web
 from .checks import ApiError, Check, Outcome, check_length
 from .store import ApiKey, StoredType, definition_json
 from .web import Page, Web
@@ -234,7 +235,12 @@ class TypePages:
         check_length(request)
         self.checker.slots.take(org)
         try:
-            expected, data = await self._read_sample(request)
+            try:
+                async with asyncio.timeout(web.UPLOAD_SECONDS):
+                    expected, data = await self._read_sample(request)
+            except TimeoutError:
+                raise ApiError(408, "too_slow", "The file took too long to arrive.") from None
+            await self.web.check_access(page)  # before begin, which records and charges the check
             types = await run_in_threadpool(self.store.document_types, org)
             # A console test is never a shadow check: the person testing wants the answer.
             target = StoredType(draft, 0, False) if draft else replace(published, shadow=False)

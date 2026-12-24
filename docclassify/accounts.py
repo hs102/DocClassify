@@ -17,6 +17,10 @@ class LastOwner(ValueError):
     """An organisation must keep at least one owner."""
 
 
+class NotOwner(Exception):
+    """The acting user is not, or is no longer, an owner of the organisation."""
+
+
 @dataclass(frozen=True)
 class Session:
     user_id: int
@@ -54,7 +58,7 @@ def _digest(token: str) -> str:
 
 
 class Accounts:
-    def create_invite(self, org_id: int, email: str, role: str) -> str:
+    def create_invite(self, org_id: int, email: str, role: str, *, by: int | None = None) -> str:
         """Return the token. An earlier unused invite for the same address stops working."""
         email = normalise_email(email)
         if role not in ROLES:
@@ -62,6 +66,7 @@ class Accounts:
         self._require_org(org_id)
         token = secrets.token_urlsafe(32)
         with self._write() as db:
+            self._require_owner(db, org_id, by)
             if db.execute("SELECT 1 FROM users WHERE org_id = ? AND email = ?", (org_id, email)).fetchone():
                 raise ValueError("That person is already in this organisation")
             db.execute("DELETE FROM invites WHERE org_id = ? AND email = ? AND used_at IS NULL", (org_id, email))
@@ -81,8 +86,9 @@ class Accounts:
                           "AND expires_at > ? ORDER BY email", (org_id, _time()))
         return [dict(zip(("id", "email", "role", "expires_at"), row)) for row in rows]
 
-    def cancel_invite(self, org_id: int, invite_id: int) -> bool:
+    def cancel_invite(self, org_id: int, invite_id: int, *, by: int | None = None) -> bool:
         with self._write() as db:
+            self._require_owner(db, org_id, by)
             return bool(db.execute("DELETE FROM invites WHERE id = ? AND org_id = ? AND used_at IS NULL",
                                    (invite_id, org_id)).rowcount)
 
@@ -135,11 +141,12 @@ class Accounts:
                           "ORDER BY disabled_at IS NOT NULL, email", (org_id,))
         return [dict(zip(("id", "name", "email", "role", "disabled_at"), row)) for row in rows]
 
-    def set_role(self, org_id: int, user_id: int, role: str) -> bool:
+    def set_role(self, org_id: int, user_id: int, role: str, *, by: int | None = None) -> bool:
         """False if the organisation has no such active user."""
         if role not in ROLES:
             raise ValueError("The role is owner or member")
         with self._write() as db:
+            self._require_owner(db, org_id, by)
             if not self._active_user(db, org_id, user_id, keeps_owner=role == "owner"):
                 return False
             db.execute("UPDATE users SET role = ? WHERE id = ?", (role, user_id))
@@ -147,8 +154,9 @@ class Accounts:
                 self._cancel_invites(db, org_id)
         return True
 
-    def disable_user(self, org_id: int, user_id: int) -> bool:
+    def disable_user(self, org_id: int, user_id: int, *, by: int | None = None) -> bool:
         with self._write() as db:
+            self._require_owner(db, org_id, by)
             if not self._active_user(db, org_id, user_id, keeps_owner=False):
                 return False
             if db.execute("SELECT role FROM users WHERE id = ?", (user_id,)).fetchone()[0] == "owner":
@@ -158,10 +166,21 @@ class Accounts:
             db.execute("DELETE FROM password_resets WHERE user_id = ?", (user_id,))
         return True
 
-    def enable_user(self, org_id: int, user_id: int) -> bool:
+    def enable_user(self, org_id: int, user_id: int, *, by: int | None = None) -> bool:
         with self._write() as db:
+            self._require_owner(db, org_id, by)
             return bool(db.execute("UPDATE users SET disabled_at = NULL WHERE id = ? AND org_id = ? "
                                    "AND disabled_at IS NOT NULL", (user_id, org_id)).rowcount)
+
+    def _require_owner(self, db, org_id: int, by: int | None) -> None:
+        """Owner-only writes pass `by`, the acting user, and call this inside their own transaction, so that
+        someone demoted or disabled after the web layer's check changes nothing. None is the operator's
+        command line, which has no user.
+        """
+        if by is not None and not db.execute(
+                "SELECT 1 FROM users WHERE id = ? AND org_id = ? AND role = 'owner' AND disabled_at IS NULL",
+                (by, org_id)).fetchone():
+            raise NotOwner
 
     def _cancel_invites(self, db, org_id: int) -> None:
         """A former owner could otherwise come back through an invite they made for themselves."""

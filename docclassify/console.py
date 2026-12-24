@@ -176,7 +176,7 @@ class Console:
         mode, name = page.field("mode"), " ".join(page.field("name").split())
         if mode not in MODES or len(name) > 60:
             return self.keys(page, 400, error="Choose test or live, and a name of 60 characters at most.")
-        _, key = self.store.create_key(page.session.org_id, mode, name)
+        _, key = self.store.create_key(page.session.org_id, mode, name, by=page.session.user_id)
         return self.keys(page, new_key=key)
 
     def _active_key(self, page) -> dict:
@@ -194,7 +194,7 @@ class Console:
                     "at once. This cannot be undone.")
 
     def revoke(self, page):
-        self.store.revoke_key(self._active_key(page)["id"], page.session.org_id)
+        self.store.revoke_key(self._active_key(page)["id"], page.session.org_id, by=page.session.user_id)
         return self.web.redirect("/keys")
 
     # Usage
@@ -238,7 +238,7 @@ class Console:
         try:
             if text and not (text.isascii() and text.isdigit() and len(text) <= 13):
                 raise ValueError("Enter a whole number, or leave the box empty")
-            self.store.set_monthly_limit(page.session.org_id, int(text) if text else None)
+            self.store.set_monthly_limit(page.session.org_id, int(text) if text else None, by=page.session.user_id)
         except ValueError as error:
             return self.usage(page, 400, error=str(error))
         return self.web.redirect("/usage")
@@ -252,19 +252,21 @@ class Console:
 
     def create_invite(self, page):
         try:
-            token = self.store.create_invite(page.session.org_id, page.field("email"), page.field("role"))
+            token = self.store.create_invite(page.session.org_id, page.field("email"), page.field("role"),
+                                             by=page.session.user_id)
         except ValueError as error:
             return self.team(page, 400, error=str(error))
         return self.team(page, link=f"{self.web.base_url}/invite/{token}")
 
     def cancel_invite(self, page):
-        if not self.store.cancel_invite(page.session.org_id, _id(page)):
+        if not self.store.cancel_invite(page.session.org_id, _id(page), by=page.session.user_id):
             raise ApiError(*NOT_FOUND)
         return self.web.redirect("/team")
 
     def set_role(self, page):
         try:
-            if not self.store.set_role(page.session.org_id, _id(page), page.field("role")):
+            if not self.store.set_role(page.session.org_id, _id(page), page.field("role"),
+                                       by=page.session.user_id):
                 raise ApiError(*NOT_FOUND)
         except LastOwner as error:
             return self.team(page, 409, error=str(error))
@@ -285,14 +287,14 @@ class Console:
 
     def disable(self, page):
         try:
-            if not self.store.disable_user(page.session.org_id, _id(page)):
+            if not self.store.disable_user(page.session.org_id, _id(page), by=page.session.user_id):
                 raise ApiError(*NOT_FOUND)
         except LastOwner as error:
             return self.team(page, 409, error=str(error))
         return self.web.redirect("/team")
 
     def enable(self, page):
-        if not self.store.enable_user(page.session.org_id, _id(page)):
+        if not self.store.enable_user(page.session.org_id, _id(page), by=page.session.user_id):
             raise ApiError(*NOT_FOUND)
         return self.web.redirect("/team")
 

@@ -2,6 +2,7 @@
 
 File names and document content are never logged, stored or put in an error message.
 """
+import asyncio
 import logging
 import os
 import secrets
@@ -19,6 +20,7 @@ from starlette.exceptions import HTTPException
 from starlette.formparsers import MultiPartParser
 
 from . import auth, console, web
+from .accounts import NotOwner
 # FILE_MESSAGES and MAX_CHECKS_PER_ORG are also read from here.
 from .checks import (FILE_MESSAGES, INTERNAL_ERROR, MAX_CHECKS_PER_ORG, MAX_REQUEST_BYTES, ApiError, Check,
                      Checker, check_length)
@@ -100,6 +102,11 @@ def create_app(store: Store, reader, client: Client, model: str, base_url: str |
             return web.error_page(error.status, error.code, error.message, error.headers)
         return error_response(error.status, error.code, error.message, error.headers)
 
+    @app.exception_handler(NotOwner)
+    async def not_owner(request, error):
+        return await api_error(request, ApiError(403, "access_changed",
+                                                 "Your access has changed. Reload the page."))
+
     @app.exception_handler(HTTPException)
     async def http_error(request, error):
         code, message = HTTP_ERRORS.get(error.status_code, ("invalid_request", "The request is not valid."))
@@ -136,7 +143,12 @@ def create_app(store: Store, reader, client: Client, model: str, base_url: str |
         slots.take(key.org_id)
         waiting = False  # a shadow check keeps its slot after the response
         try:
-            expected, data = await read_form(request)
+            try:
+                async with asyncio.timeout(web.UPLOAD_SECONDS):
+                    expected, data = await read_form(request)
+            except TimeoutError:
+                raise ApiError(408, "too_slow", "The file took too long to arrive.") from None
+            await authenticate(request)  # again: the key may have been revoked while the body arrived
             types = await run_in_threadpool(store.document_types, key.org_id)
             if expected not in types:
                 raise ApiError(404, "unknown_document_type", "There is no document type with that key.")
